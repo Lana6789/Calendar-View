@@ -293,6 +293,18 @@ body {
   background-color: #f8f9fa;
 }
 
+.day-cell.other-month {
+  background-color: #fafbfc;
+}
+
+.day-cell.other-month .day-number {
+  color: #70757a;
+}
+
+.day-cell.other-month:hover {
+  background-color: #f1f3f4;
+}
+
 .cell-header {
   display: flex;
   justify-content: space-between;
@@ -301,13 +313,16 @@ body {
 }
 
 .day-number {
-  font-size: 0.85rem;
-  width: 24px;
+  font-size: 0.82rem;
+  min-width: 24px;
+  width: auto;
   height: 24px;
+  padding: 0 4px;
   display: flex;
   justify-content: center;
   align-items: center;
-  border-radius: 50%;
+  border-radius: 12px;
+  white-space: nowrap;
 }
 
 .today-num {
@@ -1316,6 +1331,12 @@ body {
   text-overflow: ellipsis;
 }
 
+.task-modal-time {
+  color: #5f6368;
+  font-size: 0.85rem;
+  margin-right: 4px;
+}
+
 .task-text.completed {
   text-decoration: line-through;
   color: #70757a;
@@ -1781,6 +1802,27 @@ body {
   .att-status-btn {
     padding: 7px 4px;
     font-size: 0.8rem;
+  }
+
+  /* 手機版 RWD：隱藏行程列表前方時間，直接清楚顯示行程名稱，並支援換行 */
+  .task-modal-time {
+    display: none !important;
+  }
+
+  .modal-task-item {
+    padding: 10px 0;
+  }
+
+  .modal-task-item .btn-reschedule,
+  .modal-task-item .delete-btn {
+    flex-shrink: 0;
+  }
+
+  .modal-task-item .task-text {
+    white-space: normal;
+    word-break: break-word;
+    font-size: 0.95rem;
+    line-height: 1.35;
   }
 }
 

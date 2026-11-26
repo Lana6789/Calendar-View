@@ -778,6 +778,56 @@ if (saveLegendBtn) {
   });
 }
 
+// 取得月曆視圖需顯示的完整天數（包含前月補齊、當月、次月補齊以填滿整週）
+function getMonthCalendarDays(year, month) {
+  const days = [];
+  const firstDayIndex = new Date(year, month, 1).getDay(); // 0(週日) 至 6(週六)
+  const totalDays = new Date(year, month + 1, 0).getDate();
+  const prevMonthTotalDays = new Date(year, month, 0).getDate();
+
+  // 1. 前一個月補齊天數 (Leading days)
+  for (let i = firstDayIndex - 1; i >= 0; i--) {
+    const d = prevMonthTotalDays - i;
+    const dateObj = new Date(year, month - 1, d);
+    days.push({
+      dateObj,
+      dateStr: formatDate(dateObj),
+      dayNumber: d,
+      displayLabel: `${dateObj.getMonth() + 1}/${d}`,
+      isCurrentMonth: false,
+      isPrevMonth: true
+    });
+  }
+
+  // 2. 當月天數 (Current month days)
+  for (let d = 1; d <= totalDays; d++) {
+    const dateObj = new Date(year, month, d);
+    days.push({
+      dateObj,
+      dateStr: formatDate(dateObj),
+      dayNumber: d,
+      displayLabel: String(d),
+      isCurrentMonth: true
+    });
+  }
+
+  // 3. 下一個月補齊天數 (Trailing days to complete the week)
+  const remainingDays = (7 - (days.length % 7)) % 7;
+  for (let d = 1; d <= remainingDays; d++) {
+    const dateObj = new Date(year, month + 1, d);
+    days.push({
+      dateObj,
+      dateStr: formatDate(dateObj),
+      dayNumber: d,
+      displayLabel: `${dateObj.getMonth() + 1}/${d}`,
+      isCurrentMonth: false,
+      isNextMonth: true
+    });
+  }
+
+  return days;
+}
+
 // 個人行程安排月檢視渲染
 function renderPersonalCalendar() {
   if (!personalCalendarDays) return;
@@ -787,29 +837,20 @@ function renderPersonalCalendar() {
 
   if (viewTitle) viewTitle.textContent = `${year}年 ${month + 1}月`;
 
-  const firstDayIndex = new Date(year, month, 1).getDay();
-  const totalDays = new Date(year, month + 1, 0).getDate();
   const todayStr = formatDate(new Date());
+  const calendarGridDays = getMonthCalendarDays(year, month);
 
-  for (let i = 0; i < firstDayIndex; i++) {
-    const emptyCell = document.createElement('div');
-    emptyCell.className = 'day-cell empty';
-    personalCalendarDays.appendChild(emptyCell);
-  }
-
-  for (let day = 1; day <= totalDays; day++) {
+  calendarGridDays.forEach(({ dateStr, displayLabel, isCurrentMonth }) => {
     const dayCell = document.createElement('div');
-    dayCell.className = 'day-cell';
-
-    const cellDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    dayCell.className = isCurrentMonth ? 'day-cell' : 'day-cell other-month';
 
     const headerDiv = document.createElement('div');
     headerDiv.className = 'cell-header';
 
     const dayNumSpan = document.createElement('span');
     dayNumSpan.className = 'day-number';
-    dayNumSpan.textContent = day;
-    if (cellDateStr === todayStr) dayNumSpan.classList.add('today-num');
+    dayNumSpan.textContent = displayLabel;
+    if (dateStr === todayStr) dayNumSpan.classList.add('today-num');
 
     headerDiv.appendChild(dayNumSpan);
     dayCell.appendChild(headerDiv);
@@ -817,7 +858,7 @@ function renderPersonalCalendar() {
     const tasksContainer = document.createElement('div');
     tasksContainer.className = 'cell-tasks';
 
-    let cellTasks = personalTasks.filter((t) => isTaskInDate(t, cellDateStr));
+    let cellTasks = personalTasks.filter((t) => isTaskInDate(t, dateStr));
     cellTasks = sortTasksByChronologicalOrder(cellTasks);
 
     cellTasks.forEach((task) => {
@@ -844,12 +885,12 @@ function renderPersonalCalendar() {
     dayCell.appendChild(tasksContainer);
 
     dayCell.addEventListener('click', () => {
-      selectedDateStr = cellDateStr;
+      selectedDateStr = dateStr;
       openModal();
     });
 
     personalCalendarDays.appendChild(dayCell);
-  }
+  });
 }
 
 // 主月檢視渲染
@@ -861,29 +902,20 @@ function renderCalendar() {
 
   if (viewTitle) viewTitle.textContent = `${year}年 ${month + 1}月`;
 
-  const firstDayIndex = new Date(year, month, 1).getDay();
-  const totalDays = new Date(year, month + 1, 0).getDate();
   const todayStr = formatDate(new Date());
+  const calendarGridDays = getMonthCalendarDays(year, month);
 
-  for (let i = 0; i < firstDayIndex; i++) {
-    const emptyCell = document.createElement('div');
-    emptyCell.className = 'day-cell empty';
-    calendarDays.appendChild(emptyCell);
-  }
-
-  for (let day = 1; day <= totalDays; day++) {
+  calendarGridDays.forEach(({ dateStr, displayLabel, isCurrentMonth }) => {
     const dayCell = document.createElement('div');
-    dayCell.className = 'day-cell';
-
-    const cellDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    dayCell.className = isCurrentMonth ? 'day-cell' : 'day-cell other-month';
 
     const headerDiv = document.createElement('div');
     headerDiv.className = 'cell-header';
 
     const dayNumSpan = document.createElement('span');
     dayNumSpan.className = 'day-number';
-    dayNumSpan.textContent = day;
-    if (cellDateStr === todayStr) dayNumSpan.classList.add('today-num');
+    dayNumSpan.textContent = displayLabel;
+    if (dateStr === todayStr) dayNumSpan.classList.add('today-num');
 
     headerDiv.appendChild(dayNumSpan);
     dayCell.appendChild(headerDiv);
@@ -891,7 +923,7 @@ function renderCalendar() {
     const tasksContainer = document.createElement('div');
     tasksContainer.className = 'cell-tasks';
 
-    let cellTasks = tasks.filter((t) => isTaskInDate(t, cellDateStr));
+    let cellTasks = tasks.filter((t) => isTaskInDate(t, dateStr));
     cellTasks = sortTasksByChronologicalOrder(cellTasks);
 
     cellTasks.forEach((task) => {
@@ -919,12 +951,12 @@ function renderCalendar() {
     dayCell.appendChild(tasksContainer);
 
     dayCell.addEventListener('click', () => {
-      selectedDateStr = cellDateStr;
+      selectedDateStr = dateStr;
       openModal();
     });
 
     calendarDays.appendChild(dayCell);
-  }
+  });
 }
 
 function getActiveCourseEventsForDate(dateStr) {
@@ -1707,31 +1739,21 @@ function renderSubtaskCalendar() {
 
   if (viewTitle) viewTitle.textContent = `任務細項安排 - ${year}年 ${month + 1}月`;
 
-  const firstDayIndex = new Date(year, month, 1).getDay();
-  const totalDays = new Date(year, month + 1, 0).getDate();
   const todayStr = formatDate(new Date());
-
   const allSubtaskViewTasks = getCombinedSubtaskTasks();
+  const calendarGridDays = getMonthCalendarDays(year, month);
 
-  for (let i = 0; i < firstDayIndex; i++) {
-    const emptyCell = document.createElement('div');
-    emptyCell.className = 'day-cell empty';
-    subtaskCalendarDays.appendChild(emptyCell);
-  }
-
-  for (let day = 1; day <= totalDays; day++) {
+  calendarGridDays.forEach(({ dateStr, displayLabel, isCurrentMonth }) => {
     const dayCell = document.createElement('div');
-    dayCell.className = 'day-cell';
-
-    const cellDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    dayCell.className = isCurrentMonth ? 'day-cell' : 'day-cell other-month';
 
     const headerDiv = document.createElement('div');
     headerDiv.className = 'cell-header';
 
     const dayNumSpan = document.createElement('span');
     dayNumSpan.className = 'day-number';
-    dayNumSpan.textContent = day;
-    if (cellDateStr === todayStr) dayNumSpan.classList.add('today-num');
+    dayNumSpan.textContent = displayLabel;
+    if (dateStr === todayStr) dayNumSpan.classList.add('today-num');
 
     headerDiv.appendChild(dayNumSpan);
     dayCell.appendChild(headerDiv);
@@ -1739,7 +1761,7 @@ function renderSubtaskCalendar() {
     const tasksContainer = document.createElement('div');
     tasksContainer.className = 'cell-tasks';
 
-    let cellTasks = allSubtaskViewTasks.filter((t) => isTaskInDate(t, cellDateStr));
+    let cellTasks = allSubtaskViewTasks.filter((t) => isTaskInDate(t, dateStr));
     cellTasks = sortTasksByChronologicalOrder(cellTasks);
 
     cellTasks.forEach((task) => {
@@ -1771,12 +1793,12 @@ function renderSubtaskCalendar() {
     dayCell.appendChild(tasksContainer);
 
     dayCell.addEventListener('click', () => {
-      if (subtaskDateInput) subtaskDateInput.value = cellDateStr;
+      if (subtaskDateInput) subtaskDateInput.value = dateStr;
       renderSubtaskTimeline();
     });
 
     subtaskCalendarDays.appendChild(dayCell);
-  }
+  });
 
   renderSubtaskTimeline();
 }
@@ -2280,10 +2302,22 @@ function renderModalTasks() {
     const span = document.createElement('span');
     span.className = 'task-text';
     if (!isPersonal && task.completed) span.classList.add('completed');
-    // Q5: Show location and link
-    let taskLabel = `${task.startTime ? `[${task.startTime}-${task.endTime}] ` : ''}${task.text}${task.important ? ' [重要]' : ''}${isRecurring ? ' 🔁' : ''}`;
-    if (task.location) taskLabel += ` 📍${task.location}`;
-    span.textContent = taskLabel;
+
+    // 時間標籤：以獨立 span 包裹，手機版 RWD 中可省略顯示
+    if (task.startTime) {
+      const timeSpan = document.createElement('span');
+      timeSpan.className = 'task-modal-time';
+      timeSpan.textContent = `[${task.startTime}-${task.endTime}] `;
+      span.appendChild(timeSpan);
+    }
+
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'task-title-text';
+    let titleText = `${task.text}${task.important ? ' [重要]' : ''}${isRecurring ? ' 🔁' : ''}`;
+    if (task.location) titleText += ` 📍${task.location}`;
+    titleSpan.textContent = titleText;
+    span.appendChild(titleSpan);
+
     // Q5: Render clickable link
     if (task.link) {
       const linkA = document.createElement('a');
