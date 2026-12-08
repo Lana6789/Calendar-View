@@ -1804,8 +1804,9 @@ body {
     font-size: 0.8rem;
   }
 
-  /* 手機版 RWD：隱藏行程列表前方時間，直接清楚顯示行程名稱，並支援換行 */
-  .task-modal-time {
+  /* 手機版 RWD：隱藏行程列表與任務細項安排前方時間，直接清楚顯示行程名稱，並支援換行 */
+  .task-modal-time,
+  .subtask-cal-time {
     display: none !important;
   }
 
@@ -2907,7 +2908,179 @@ body {
 /* Q5: Task link & location in modal list */
 .modal-task-item a[target="_blank"] {
   color: #1a73e8;
-  margin-left: 2px;
+}
+
+.modal-task-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.modal-task-links-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.modal-task-link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: #1a73e8;
+  background-color: #e8f0fe;
+  border: 1px solid #d2e3fc;
+  border-radius: 12px;
+  padding: 2px 8px;
+  text-decoration: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color 0.15s;
+}
+
+.modal-task-link-chip:hover {
+  background-color: #d2e3fc;
+  text-decoration: underline;
+}
+
+/* 動態多連結編輯器 */
+.link-form-row {
+  align-items: flex-start !important;
+}
+
+.task-links-editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-links-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-links-list:empty {
+  display: none;
+}
+
+.task-link-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  background-color: #f8f9fa;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+}
+
+.task-link-input-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.task-link-field {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid #dadce0;
+  border-radius: 4px;
+  font-size: 0.9rem;
+  background-color: #ffffff;
+}
+
+.btn-remove-link-field {
+  background: none;
+  border: 1px solid #dadce0;
+  color: #5f6368;
+  border-radius: 4px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+.btn-remove-link-field:hover {
+  background-color: #fce8e6;
+  color: #d93025;
+  border-color: #f5c2c0;
+}
+
+.task-link-jump-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: #1a73e8;
+  text-decoration: none;
+  word-break: break-all;
+  padding: 2px 4px;
+}
+
+.task-link-jump-link:hover {
+  text-decoration: underline;
+}
+
+.task-link-jump-link.hidden {
+  display: none;
+}
+
+.btn-add-link {
+  align-self: flex-start;
+  padding: 6px 12px;
+  background-color: #e8f0fe;
+  color: #1a73e8;
+  border: 1px solid #d2e3fc;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.btn-add-link:hover {
+  background-color: #d2e3fc;
+}
+
+/* 任務細項安排：左上角 月/週/日 切換列與時間軸容器 */
+.subtask-view-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 8px 16px;
+  background-color: #ffffff;
+  border-bottom: 1px solid #dadce0;
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+.subtask-subview-section {
+  width: 100%;
+}
+
+.subtask-week-scroll-wrapper {
+  max-height: 62vh;
+  min-height: 360px;
+  overflow: auto;
+  border-bottom: 1px solid #dadce0;
+}
+
+@media (max-width: 768px) {
+  .subtask-view-header-bar {
+    padding: 6px 12px;
+  }
+
+  .task-link-field {
+    font-size: 16px;
+  }
 }
 
 /* Q7: Completed task undo hint */

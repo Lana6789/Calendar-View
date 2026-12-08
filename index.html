@@ -244,16 +244,40 @@
 
             <!-- 8. Subtask View -->
             <main id="subtask-view" class="view-container hidden">
-                <div class="calendar-weekdays">
-                    <div>週日</div>
-                    <div>週一</div>
-                    <div>週二</div>
-                    <div>週三</div>
-                    <div>週四</div>
-                    <div>週五</div>
-                    <div>週六</div>
+                <div class="subtask-view-header-bar">
+                    <div class="month-view-switcher">
+                        <button type="button" id="subtask-switch-month-btn" class="month-switcher-btn active" data-subview="month">📅 月</button>
+                        <button type="button" id="subtask-switch-week-btn" class="month-switcher-btn" data-subview="week">📊 週</button>
+                        <button type="button" id="subtask-switch-day-btn" class="month-switcher-btn" data-subview="day">📋 日</button>
+                    </div>
                 </div>
-                <div class="calendar-days" id="subtask-calendar-days"></div>
+
+                <div id="subtask-subview-month-container" class="subtask-subview-section">
+                    <div class="calendar-weekdays">
+                        <div>週日</div>
+                        <div>週一</div>
+                        <div>週二</div>
+                        <div>週三</div>
+                        <div>週四</div>
+                        <div>週五</div>
+                        <div>週六</div>
+                    </div>
+                    <div class="calendar-days" id="subtask-calendar-days"></div>
+                </div>
+
+                <div id="subtask-subview-timeline-container" class="subtask-subview-section hidden">
+                    <div class="week-scroll-wrapper subtask-week-scroll-wrapper">
+                        <div class="week-body-scroll" id="subtask-week-body-scroll">
+                            <div class="week-header-row" id="subtask-week-header-row">
+                                <div class="time-corner">GMT+8</div>
+                            </div>
+                            <div class="week-grid">
+                                <div class="time-labels" id="subtask-time-labels"></div>
+                                <div class="week-columns" id="subtask-week-columns"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
                 <div class="project-details-section">
                     <div class="project-details-card">
@@ -424,9 +448,12 @@
                         <label>📍 地點：</label>
                         <input type="text" id="task-location-input" placeholder="輸入地點（選填）..." autocomplete="off" style="flex:1;">
                     </div>
-                    <div class="form-row">
+                    <div class="form-row link-form-row">
                         <label>🔗 連結：</label>
-                        <input type="url" id="task-link-input" placeholder="https://..." autocomplete="off" style="flex:1;">
+                        <div class="task-links-editor" id="task-links-editor">
+                            <div id="task-links-list" class="task-links-list"></div>
+                            <button type="button" id="btn-add-link-field" class="btn-add-link">+ 新增連結</button>
+                        </div>
                     </div>
                     <div class="form-row repeat-form-row" id="repeat-form-row">
                         <label>重複設定：</label>

@@ -96,6 +96,16 @@ const legendLabelInput = document.getElementById('legend-label-input');
 let legendSelectedColorHex = '#2563eb';
 
 const subtaskView = document.getElementById('subtask-view');
+const subtaskSwitchMonthBtn = document.getElementById('subtask-switch-month-btn');
+const subtaskSwitchWeekBtn = document.getElementById('subtask-switch-week-btn');
+const subtaskSwitchDayBtn = document.getElementById('subtask-switch-day-btn');
+const subtaskSubviewMonthContainer = document.getElementById('subtask-subview-month-container');
+const subtaskSubviewTimelineContainer = document.getElementById('subtask-subview-timeline-container');
+const subtaskWeekBodyScroll = document.getElementById('subtask-week-body-scroll');
+const subtaskWeekHeaderRow = document.getElementById('subtask-week-header-row');
+const subtaskTimeLabels = document.getElementById('subtask-time-labels');
+const subtaskWeekColumns = document.getElementById('subtask-week-columns');
+let subtaskViewSubMode = 'month'; // 'month' | 'week' | 'day'
 const subtaskCalendarDays = document.getElementById('subtask-calendar-days');
 const subtaskDateInput = document.getElementById('subtask-date-input');
 const subtaskStartTime = document.getElementById('subtask-start-time');
@@ -173,7 +183,8 @@ const taskDescInput = document.getElementById('task-desc-input');
 const addBtn = document.getElementById('add-btn');
 const modalTaskList = document.getElementById('modal-task-list');
 const taskLocationInput = document.getElementById('task-location-input');
-const taskLinkInput = document.getElementById('task-link-input');
+const taskLinksList = document.getElementById('task-links-list');
+const btnAddLinkField = document.getElementById('btn-add-link-field');
 
 // 刪除對話框 DOM
 const deleteScopeModal = document.getElementById('delete-scope-modal');
@@ -336,6 +347,12 @@ onAuthStateChanged(auth, (user) => {
         }
       }
       renderView();
+      if (taskModal && taskModal.style.display === 'flex') {
+        const mc = taskModal.querySelector('.modal-content');
+        const prevScroll = mc ? mc.scrollTop : 0;
+        renderModalTasks();
+        if (mc) mc.scrollTop = prevScroll;
+      }
     });
 
   } else {
@@ -541,15 +558,20 @@ function isTaskInDate(task, targetDateStr) {
   return targetDateStr >= start && targetDateStr <= (end || start);
 }
 
-function initTimeLabels() {
-  if (!timeLabels) return;
-  timeLabels.innerHTML = '';
+function populateTimeLabels(container) {
+  if (!container) return;
+  container.innerHTML = '';
   for (let i = 0; i < 24; i++) {
     const label = document.createElement('div');
     label.className = 'time-label';
     label.textContent = `${String(i).padStart(2, '0')}:00`;
-    timeLabels.appendChild(label);
+    container.appendChild(label);
   }
+}
+
+function initTimeLabels() {
+  populateTimeLabels(timeLabels);
+  populateTimeLabels(subtaskTimeLabels);
 }
 
 function checkAndShowMobileGuide(mode) {
@@ -669,7 +691,7 @@ function renderView() {
   } else if (currentMode === 'subtask' && subtaskView) {
     subtaskView.classList.remove('hidden');
     if (viewGuideText) viewGuideText.textContent = '可在此頁面單向修改或新增僅屬於本頁面的任務，不連動到主月檢視的大任務頁面';
-    renderSubtaskCalendar();
+    renderSubtaskView();
   } else if (currentMode === 'course' && courseView) {
     courseView.classList.remove('hidden');
     if (navBtnsGroup) navBtnsGroup.style.display = 'none';
@@ -1731,6 +1753,211 @@ function getCombinedSubtaskTasks() {
   return combined;
 }
 
+function renderSubtaskView() {
+  if (subtaskSwitchMonthBtn) subtaskSwitchMonthBtn.classList.toggle('active', subtaskViewSubMode === 'month');
+  if (subtaskSwitchWeekBtn) subtaskSwitchWeekBtn.classList.toggle('active', subtaskViewSubMode === 'week');
+  if (subtaskSwitchDayBtn) subtaskSwitchDayBtn.classList.toggle('active', subtaskViewSubMode === 'day');
+
+  if (subtaskSubviewMonthContainer) {
+    subtaskSubviewMonthContainer.classList.toggle('hidden', subtaskViewSubMode !== 'month');
+  }
+  if (subtaskSubviewTimelineContainer) {
+    subtaskSubviewTimelineContainer.classList.toggle('hidden', subtaskViewSubMode === 'month');
+  }
+
+  if (subtaskViewSubMode === 'month') {
+    renderSubtaskCalendar();
+  } else {
+    renderSubtaskTimelineGrid();
+    renderSubtaskTimeline();
+  }
+}
+
+function renderSubtaskTimelineGrid() {
+  if (!subtaskWeekHeaderRow || !subtaskWeekColumns) return;
+
+  const isDay = subtaskViewSubMode === 'day';
+  subtaskWeekHeaderRow.classList.toggle('day-header-row', isDay);
+  subtaskWeekColumns.classList.toggle('day-columns', isDay);
+  if (subtaskWeekBodyScroll) {
+    subtaskWeekBodyScroll.classList.toggle('day-body-scroll', isDay);
+  }
+
+  const weekDays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+  const todayStr = formatDate(new Date());
+  const displayDates = [];
+
+  if (!isDay) {
+    const startOfWeek = new Date(currentDate);
+    startOfWeek.setDate(currentDate.getDate() - currentDate.getDay());
+    const endOfWeek = new Date(startOfWeek);
+    endOfWeek.setDate(startOfWeek.getDate() + 6);
+
+    const sYear = startOfWeek.getFullYear();
+    const sMonth = startOfWeek.getMonth() + 1;
+    const eYear = endOfWeek.getFullYear();
+    const eMonth = endOfWeek.getMonth() + 1;
+
+    if (viewTitle) {
+      if (sYear === eYear && sMonth === eMonth) {
+        viewTitle.textContent = `任務細項安排 - ${sYear}年 ${sMonth}月`;
+      } else if (sYear === eYear) {
+        viewTitle.textContent = `任務細項安排 - ${sYear}年 ${sMonth}月 – ${eMonth}月`;
+      } else {
+        viewTitle.textContent = `任務細項安排 - ${sYear}年${sMonth}月 – ${eYear}年${eMonth}月`;
+      }
+    }
+
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(startOfWeek);
+      d.setDate(startOfWeek.getDate() + i);
+      displayDates.push({ dateObj: d, dateStr: formatDate(d), dayIndex: i });
+    }
+  } else {
+    const year = currentDate.getFullYear();
+    const month = currentDate.getMonth() + 1;
+    const dayDate = currentDate.getDate();
+    const dayOfWeek = currentDate.getDay();
+    const dateStr = formatDate(currentDate);
+
+    if (viewTitle) {
+      viewTitle.textContent = `任務細項安排 - ${year}年${month}月${dayDate}日 (${weekDays[dayOfWeek]})`;
+    }
+    displayDates.push({ dateObj: currentDate, dateStr, dayIndex: dayOfWeek });
+  }
+
+  subtaskWeekHeaderRow.innerHTML = '<div class="time-corner">GMT+8</div>';
+  displayDates.forEach(({ dateObj, dateStr, dayIndex }) => {
+    const headerCell = document.createElement('div');
+    headerCell.className = 'week-header-cell';
+
+    const dayName = document.createElement('span');
+    dayName.textContent = weekDays[dayIndex];
+
+    const dayNum = document.createElement('span');
+    dayNum.className = 'week-day-num';
+    dayNum.textContent = dateObj.getDate();
+    if (dateStr === todayStr) dayNum.classList.add('today-num');
+
+    headerCell.appendChild(dayName);
+    headerCell.appendChild(dayNum);
+
+    if (!isDay) {
+      headerCell.style.cursor = 'pointer';
+      headerCell.title = '點擊切換至此日檢視';
+      headerCell.addEventListener('click', () => {
+        currentDate = new Date(`${dateStr}T00:00:00`);
+        selectedDateStr = dateStr;
+        if (subtaskDateInput) subtaskDateInput.value = dateStr;
+        subtaskViewSubMode = 'day';
+        renderSubtaskView();
+      });
+    }
+
+    subtaskWeekHeaderRow.appendChild(headerCell);
+  });
+
+  subtaskWeekColumns.innerHTML = '';
+  const allSubtaskViewTasks = getCombinedSubtaskTasks();
+
+  displayDates.forEach(({ dateStr }) => {
+    const col = document.createElement('div');
+    col.className = 'week-column';
+
+    for (let h = 0; h < 24; h++) {
+      const hourGrid = document.createElement('div');
+      hourGrid.className = 'hour-grid';
+      col.appendChild(hourGrid);
+    }
+
+    const daySubtasks = allSubtaskViewTasks.filter((t) => isTaskInDate(t, dateStr));
+    const parsedTasks = daySubtasks.map((task) => {
+      const start = task.startTime || '09:00';
+      const end = task.endTime || '10:00';
+      const [sH, sM] = start.split(':').map(Number);
+      const [eH, eM] = end.split(':').map(Number);
+      const startMins = sH * 60 + sM;
+      const endMins = eH * 60 + eM;
+      return {
+        ...task,
+        startMins,
+        endMins,
+        duration: Math.max(endMins - startMins, 25)
+      };
+    });
+
+    parsedTasks.sort((a, b) => a.startMins - b.startMins);
+
+    parsedTasks.forEach((task) => {
+      const overlapGroup = parsedTasks.filter(
+        (other) => Math.max(task.startMins, other.startMins) < Math.min(task.endMins, other.endMins)
+      );
+      const groupIndex = overlapGroup.indexOf(task);
+      const totalOverlaps = overlapGroup.length;
+
+      const card = document.createElement('div');
+      card.className = 'week-task-card';
+      if (task.completed) card.classList.add('completed');
+
+      const topPx = (task.startMins / 60) * 50;
+      const heightPx = (task.duration / 60) * 50;
+      card.style.top = `${topPx}px`;
+      card.style.height = `${Math.max(heightPx, 36)}px`;
+
+      if (totalOverlaps > 1) {
+        const widthPercent = (isDay ? 92 : 85) / totalOverlaps;
+        const leftPercent = groupIndex * ((isDay ? 88 : 75) / totalOverlaps);
+        card.style.width = `${widthPercent}%`;
+        card.style.left = `${leftPercent}%`;
+        card.style.zIndex = groupIndex + 3;
+      } else {
+        card.style.left = isDay ? '4px' : '2px';
+        card.style.right = isDay ? '4px' : '2px';
+        card.style.zIndex = 2;
+      }
+
+      const cardColor = task.isSubtask ? (task.color || '#27ae60') : (task.color || '#1a73e8');
+      if (!task.completed) {
+        card.style.backgroundColor = cardColor;
+        card.style.borderLeft = `4px solid ${cardColor}`;
+        card.style.color = '#ffffff';
+      }
+
+      card.innerHTML = `
+        <div class="card-title">${escapeHtml(task.text)}</div>
+        <div class="card-time">${escapeHtml(task.startTime || '09:00')} - ${escapeHtml(task.endTime || '10:00')}</div>
+        ${(isDay && task.description) ? `<div class="card-desc" style="font-size: 0.78rem; opacity: 0.9; margin-top: 2px;">${escapeHtml(task.description)}</div>` : ''}
+      `;
+
+      card.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openSubtaskEditModal(task);
+      });
+
+      col.appendChild(card);
+    });
+
+    col.addEventListener('click', (e) => {
+      if (e.target === col || e.target.classList.contains('hour-grid')) {
+        if (subtaskDateInput) subtaskDateInput.value = dateStr;
+        if (e.target.classList.contains('hour-grid')) {
+          const rect = col.getBoundingClientRect();
+          const offsetY = e.clientY - rect.top;
+          const clickedHour = Math.min(Math.max(Math.floor(offsetY / 50), 0), 23);
+          const nextHour = Math.min(clickedHour + 1, 23);
+          if (subtaskStartTime) subtaskStartTime.value = `${String(clickedHour).padStart(2, '0')}:00`;
+          if (subtaskEndTime) {
+            subtaskEndTime.value = clickedHour === 23 ? '23:59' : `${String(nextHour).padStart(2, '0')}:00`;
+          }
+        }
+        renderSubtaskTimeline();
+      }
+    });
+
+    subtaskWeekColumns.appendChild(col);
+  });
+}
+
 function renderSubtaskCalendar() {
   if (!subtaskCalendarDays) return;
   subtaskCalendarDays.innerHTML = '';
@@ -1779,8 +2006,18 @@ function renderSubtaskCalendar() {
 
       if (task.completed) taskBadge.classList.add('completed');
 
-      const timeRange = task.startTime ? `${task.startTime} ` : '';
-      taskBadge.textContent = `${timeRange}${task.text}`;
+      taskBadge.innerHTML = '';
+      if (task.startTime) {
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'subtask-cal-time';
+        timeSpan.textContent = `${task.startTime} `;
+        taskBadge.appendChild(timeSpan);
+      }
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'subtask-cal-title';
+      titleSpan.textContent = task.text || '';
+      taskBadge.appendChild(titleSpan);
+
       taskBadge.style.cursor = 'pointer';
       taskBadge.title = '點擊修改細項任務';
       taskBadge.addEventListener('click', (e) => {
@@ -1860,7 +2097,7 @@ function saveSubtaskEdit() {
   closeSubtaskEditModal();
 
   if (subtaskDateInput) subtaskDateInput.value = newDate;
-  renderSubtaskCalendar();
+  renderSubtaskView();
 }
 
 function renderSubtaskTimeline() {
@@ -1915,7 +2152,7 @@ function renderSubtaskTimeline() {
     checkbox.checked = task.completed;
     checkbox.addEventListener('change', () => {
       updateOrAddSubtaskPageOverride(task, { completed: checkbox.checked });
-      renderSubtaskCalendar();
+      renderSubtaskView();
     });
 
     const editBtn = document.createElement('button');
@@ -1938,7 +2175,7 @@ function renderSubtaskTimeline() {
         subtaskPageTasks = subtaskPageTasks.filter((t) => t.id !== task.id);
         saveAllDataToFirebase();
       }
-      renderSubtaskCalendar();
+      renderSubtaskView();
     });
 
     actions.appendChild(checkbox);
@@ -2000,12 +2237,21 @@ if (subtaskAddBtn) {
     saveAllDataToFirebase();
     subtaskTaskInput.value = '';
     subtaskDescInput.value = '';
-    renderSubtaskCalendar();
+    renderSubtaskView();
   });
 }
 
 if (subtaskDateInput) {
-  subtaskDateInput.addEventListener('change', () => renderSubtaskTimeline());
+  subtaskDateInput.addEventListener('change', () => {
+    if (subtaskViewSubMode === 'day' || subtaskViewSubMode === 'week') {
+      if (subtaskDateInput.value) {
+        currentDate = new Date(`${subtaskDateInput.value}T00:00:00`);
+      }
+      renderSubtaskView();
+    } else {
+      renderSubtaskTimeline();
+    }
+  });
 }
 
 function renderMatrixView() {
@@ -2028,11 +2274,32 @@ function renderMatrixView() {
     if (task.color) card.style.borderLeft = `4px solid ${task.color}`;
 
     const dateObj = new Date(targetDate);
+    const taskLinks = getTaskLinks(task);
     card.innerHTML = `
-      <div class="matrix-item-title">${task.text}</div>
+      <div class="matrix-item-title">${escapeHtml(task.text)}</div>
       <div class="matrix-item-date">📅 ${formatSlashDate(dateObj)} [${task.startTime || '09:00'} - ${task.endTime || '10:00'}]</div>
-      ${task.description ? `<div class="task-desc-preview">📝 ${task.description}</div>` : ''}
+      ${task.description ? `<div class="task-desc-preview">📝 ${escapeHtml(task.description)}</div>` : ''}
     `;
+
+    if (taskLinks.length > 0) {
+      const linksRow = document.createElement('div');
+      linksRow.className = 'modal-task-links-row';
+      linksRow.style.marginTop = '4px';
+      taskLinks.forEach((rawUrl) => {
+        const safeUrl = normalizeTaskUrl(rawUrl);
+        if (!safeUrl) return;
+        const linkA = document.createElement('a');
+        linkA.className = 'modal-task-link-chip';
+        linkA.href = safeUrl;
+        linkA.target = '_blank';
+        linkA.rel = 'noopener noreferrer';
+        linkA.textContent = `🔗 ${rawUrl}`;
+        linkA.title = `另開分頁前往：${safeUrl}`;
+        linkA.addEventListener('click', (e) => e.stopPropagation());
+        linksRow.appendChild(linkA);
+      });
+      if (linksRow.childElementCount > 0) card.appendChild(linksRow);
+    }
 
     card.addEventListener('click', () => {
       selectedDateStr = targetDate;
@@ -2111,6 +2378,25 @@ function renderOverdueView() {
       infoDiv.appendChild(descSpan);
     }
 
+    const overdueLinks = getTaskLinks(task);
+    if (overdueLinks.length > 0) {
+      const linksRow = document.createElement('div');
+      linksRow.className = 'modal-task-links-row';
+      overdueLinks.forEach((rawUrl) => {
+        const safeUrl = normalizeTaskUrl(rawUrl);
+        if (!safeUrl) return;
+        const linkA = document.createElement('a');
+        linkA.className = 'modal-task-link-chip';
+        linkA.href = safeUrl;
+        linkA.target = '_blank';
+        linkA.rel = 'noopener noreferrer';
+        linkA.textContent = `🔗 ${rawUrl}`;
+        linkA.title = `另開分頁前往：${safeUrl}`;
+        linksRow.appendChild(linkA);
+      });
+      if (linksRow.childElementCount > 0) infoDiv.appendChild(linksRow);
+    }
+
     leftSection.appendChild(checkbox);
     leftSection.appendChild(infoDiv);
 
@@ -2133,6 +2419,106 @@ function renderOverdueView() {
   });
 }
 
+function normalizeTaskUrl(rawUrl) {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    return /^mailto:/i.test(trimmed) ? trimmed : '';
+  }
+  return `https://${trimmed}`;
+}
+
+function getTaskLinks(task) {
+  if (!task) return [];
+  if (Array.isArray(task.links) && task.links.length > 0) {
+    return task.links.map((u) => (u || '').trim()).filter(Boolean);
+  }
+  if (task.link && typeof task.link === 'string' && task.link.trim()) {
+    return [task.link.trim()];
+  }
+  return [];
+}
+
+function createTaskLinkInputRow(initialUrl = '', shouldFocus = false) {
+  if (!taskLinksList) return;
+  const row = document.createElement('div');
+  row.className = 'task-link-input-row';
+
+  const line = document.createElement('div');
+  line.className = 'task-link-input-line';
+
+  const input = document.createElement('input');
+  input.type = 'url';
+  input.className = 'task-link-field';
+  input.placeholder = 'https://...';
+  input.autocomplete = 'off';
+  input.value = initialUrl || '';
+
+  const removeBtn = document.createElement('button');
+  removeBtn.type = 'button';
+  removeBtn.className = 'btn-remove-link-field';
+  removeBtn.title = '移除此連結';
+  removeBtn.textContent = '✕';
+  removeBtn.addEventListener('click', () => {
+    row.remove();
+  });
+
+  const jumpLink = document.createElement('a');
+  jumpLink.className = 'task-link-jump-link';
+  jumpLink.target = '_blank';
+  jumpLink.rel = 'noopener noreferrer';
+
+  const syncJumpLink = () => {
+    const rawVal = input.value.trim();
+    const safeUrl = normalizeTaskUrl(rawVal);
+    if (safeUrl) {
+      jumpLink.href = safeUrl;
+      jumpLink.textContent = `🔗 ${rawVal}`;
+      jumpLink.title = `另開分頁前往：${safeUrl}`;
+      jumpLink.classList.remove('hidden');
+    } else {
+      jumpLink.removeAttribute('href');
+      jumpLink.textContent = '';
+      jumpLink.classList.add('hidden');
+    }
+  };
+
+  input.addEventListener('input', syncJumpLink);
+  syncJumpLink();
+
+  line.appendChild(input);
+  line.appendChild(removeBtn);
+  row.appendChild(line);
+  row.appendChild(jumpLink);
+  taskLinksList.appendChild(row);
+
+  if (shouldFocus) {
+    input.focus();
+  }
+}
+
+function renderTaskLinksEditor(urls = []) {
+  if (!taskLinksList) return;
+  taskLinksList.innerHTML = '';
+  (urls || []).forEach((url) => {
+    createTaskLinkInputRow(url, false);
+  });
+}
+
+function getLinksFromEditor() {
+  if (!taskLinksList) return [];
+  return Array.from(taskLinksList.querySelectorAll('.task-link-field'))
+    .map((inp) => inp.value.trim())
+    .filter(Boolean);
+}
+
+if (btnAddLinkField) {
+  btnAddLinkField.addEventListener('click', () => {
+    createTaskLinkInputRow('', true);
+  });
+}
+
 function openModal() {
   editingTaskId = null;
   pendingRepeatConfig = null;
@@ -2145,7 +2531,7 @@ function openModal() {
   if (taskInput) taskInput.value = '';
   if (taskDescInput) taskDescInput.value = '';
   if (taskLocationInput) taskLocationInput.value = '';
-  if (taskLinkInput) taskLinkInput.value = '';
+  renderTaskLinksEditor([]);
   if (importantCheckbox) importantCheckbox.checked = false;
   // Q4: Hide important checkbox for personal tasks
   const importantRow = importantCheckbox ? importantCheckbox.closest('.form-row') : null;
@@ -2173,7 +2559,7 @@ function openModalForEdit(task) {
   if (taskInput) taskInput.value = task.text;
   if (taskDescInput) taskDescInput.value = task.description || '';
   if (taskLocationInput) taskLocationInput.value = task.location || '';
-  if (taskLinkInput) taskLinkInput.value = task.link || '';
+  renderTaskLinksEditor(getTaskLinks(task));
   if (importantCheckbox) importantCheckbox.checked = !!task.important;
   // Q4: Hide important checkbox for personal tasks
   const importantRowEdit = importantCheckbox ? importantCheckbox.closest('.form-row') : null;
@@ -2279,16 +2665,28 @@ function renderModalTasks() {
     const li = document.createElement('li');
     li.className = 'modal-task-item';
 
+    const isRecurring = !!(task.seriesId || task.repeatConfig);
+    const mainCol = document.createElement('div');
+    mainCol.className = 'modal-task-main';
+
+    const span = document.createElement('span');
+    span.className = 'task-text';
+    if (!isPersonal && task.completed) span.classList.add('completed');
+
     if (!isPersonal) {
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
-      checkbox.checked = task.completed;
+      checkbox.checked = !!task.completed;
       checkbox.title = task.completed ? '點擊復原（取消完成）' : '標示為完成';
       checkbox.addEventListener('change', () => {
+        const liveTask = tasks.find((t) => t.id === task.id);
+        if (liveTask) {
+          liveTask.completed = checkbox.checked;
+        }
         task.completed = checkbox.checked;
-        checkbox.title = task.completed ? '點擊復原（取消完成）' : '標示為完成';
+        checkbox.title = checkbox.checked ? '點擊復原（取消完成）' : '標示為完成';
+        span.classList.toggle('completed', checkbox.checked);
         saveAllDataToFirebase();
-        renderModalTasks();
         renderView();
       });
       li.appendChild(checkbox);
@@ -2297,11 +2695,6 @@ function renderModalTasks() {
     const colorDot = document.createElement('span');
     colorDot.className = 'task-color-dot';
     colorDot.style.backgroundColor = task.color || '#f59e0b';
-
-    const isRecurring = !!(task.seriesId || task.repeatConfig);
-    const span = document.createElement('span');
-    span.className = 'task-text';
-    if (!isPersonal && task.completed) span.classList.add('completed');
 
     // 時間標籤：以獨立 span 包裹，手機版 RWD 中可省略顯示
     if (task.startTime) {
@@ -2317,32 +2710,49 @@ function renderModalTasks() {
     if (task.location) titleText += ` 📍${task.location}`;
     titleSpan.textContent = titleText;
     span.appendChild(titleSpan);
+    mainCol.appendChild(span);
 
-    // Q5: Render clickable link
-    if (task.link) {
-      const linkA = document.createElement('a');
-      linkA.href = task.link;
-      linkA.target = '_blank';
-      linkA.rel = 'noopener noreferrer';
-      linkA.textContent = ' 🔗';
-      linkA.title = task.link;
-      linkA.style.textDecoration = 'none';
-      linkA.style.fontSize = '0.9rem';
-      span.appendChild(linkA);
+    // 渲染多個可點擊另開分頁的連結網址
+    const taskLinks = getTaskLinks(task);
+    if (taskLinks.length > 0) {
+      const linksRow = document.createElement('div');
+      linksRow.className = 'modal-task-links-row';
+      taskLinks.forEach((rawUrl) => {
+        const safeUrl = normalizeTaskUrl(rawUrl);
+        if (!safeUrl) return;
+        const linkA = document.createElement('a');
+        linkA.className = 'modal-task-link-chip';
+        linkA.href = safeUrl;
+        linkA.target = '_blank';
+        linkA.rel = 'noopener noreferrer';
+        linkA.textContent = `🔗 ${rawUrl}`;
+        linkA.title = `另開分頁前往：${safeUrl}`;
+        linkA.addEventListener('click', (e) => e.stopPropagation());
+        linksRow.appendChild(linkA);
+      });
+      if (linksRow.childElementCount > 0) {
+        mainCol.appendChild(linksRow);
+      }
     }
 
     const editBtn = document.createElement('button');
     editBtn.className = 'btn-reschedule';
     editBtn.style.padding = '2px 6px';
     editBtn.textContent = '編輯';
-    editBtn.addEventListener('click', () => openModalForEdit(task));
+    editBtn.addEventListener('click', () => {
+      const liveList = isPersonal ? personalTasks : tasks;
+      const liveTask = liveList.find((t) => t.id === task.id) || task;
+      openModalForEdit(liveTask);
+    });
 
     const deleteBtn = document.createElement('button');
     deleteBtn.className = 'delete-btn';
     deleteBtn.textContent = '刪除';
     deleteBtn.addEventListener('click', () => {
+      const liveList = isPersonal ? personalTasks : tasks;
+      const liveTask = liveList.find((t) => t.id === task.id) || task;
       if (isRecurring) {
-        openDeleteScopeModal(task);
+        openDeleteScopeModal(liveTask);
       } else {
         if (isPersonal) {
           personalTasks = personalTasks.filter((t) => t.id !== task.id);
@@ -2356,7 +2766,7 @@ function renderModalTasks() {
     });
 
     li.appendChild(colorDot);
-    li.appendChild(span);
+    li.appendChild(mainCol);
     li.appendChild(editBtn);
     li.appendChild(deleteBtn);
 
@@ -2406,13 +2816,14 @@ function saveOrAddTask() {
         : 'this';
 
       const locationVal = taskLocationInput ? taskLocationInput.value.trim() : '';
-      const linkVal = taskLinkInput ? taskLinkInput.value.trim() : '';
+      const linksArr = getLinksFromEditor();
+      const linkVal = linksArr[0] || '';
       const baseChanges = {
         text, description: desc,
         startTime: startVal, endTime: endVal,
         important: isImp, color: colorVal,
         date: startDateVal, startDate: startDateVal, endDate: endDateVal,
-        location: locationVal, link: linkVal
+        location: locationVal, links: linksArr, link: linkVal
       };
 
       if (isSeriesTask && scopeVal !== 'this') {
@@ -2425,7 +2836,8 @@ function saveOrAddTask() {
             Object.assign(t, {
               text, description: desc,
               startTime: startVal, endTime: endVal,
-              important: isImp, color: colorVal
+              important: isImp, color: colorVal,
+              location: locationVal, links: linksArr, link: linkVal
             });
             if (t.repeatConfig && pendingRepeatConfig) t.repeatConfig = { ...pendingRepeatConfig };
           });
@@ -2475,7 +2887,8 @@ function saveOrAddTask() {
   } else {
     const newId = Date.now();
     const locationVal2 = taskLocationInput ? taskLocationInput.value.trim() : '';
-    const linkVal2 = taskLinkInput ? taskLinkInput.value.trim() : '';
+    const linksArr2 = getLinksFromEditor();
+    const linkVal2 = linksArr2[0] || '';
     const baseTask = {
       id: newId,
       text, description: desc,
@@ -2484,7 +2897,7 @@ function saveOrAddTask() {
       completed: false,
       date: startDateVal, startDate: startDateVal, endDate: endDateVal,
       isPersonal: isPersonal,
-      location: locationVal2, link: linkVal2
+      location: locationVal2, links: linksArr2, link: linkVal2
     };
 
     if (pendingRepeatConfig) {
@@ -2772,6 +3185,28 @@ if (weekSwitchDayBtn) {
   });
 }
 
+if (subtaskSwitchMonthBtn) {
+  subtaskSwitchMonthBtn.addEventListener('click', () => {
+    subtaskViewSubMode = 'month';
+    renderSubtaskView();
+  });
+}
+if (subtaskSwitchWeekBtn) {
+  subtaskSwitchWeekBtn.addEventListener('click', () => {
+    subtaskViewSubMode = 'week';
+    renderSubtaskView();
+  });
+}
+if (subtaskSwitchDayBtn) {
+  subtaskSwitchDayBtn.addEventListener('click', () => {
+    if (subtaskDateInput && subtaskDateInput.value) {
+      currentDate = new Date(`${subtaskDateInput.value}T00:00:00`);
+    }
+    subtaskViewSubMode = 'day';
+    renderSubtaskView();
+  });
+}
+
 window.addEventListener('click', (e) => {
   if (e.target === taskModal) closeModal();
   if (e.target === courseModal && courseModal) courseModal.style.display = 'none';
@@ -2867,8 +3302,17 @@ document.addEventListener('keydown', (e) => {
 
 if (prevBtn) {
   prevBtn.addEventListener('click', () => {
-    if (currentMode === 'month' || currentMode === 'personal' || currentMode === 'subtask') {
+    if (currentMode === 'month' || currentMode === 'personal') {
       currentDate.setMonth(currentDate.getMonth() - 1);
+    } else if (currentMode === 'subtask') {
+      if (subtaskViewSubMode === 'day') {
+        currentDate.setDate(currentDate.getDate() - 1);
+        if (subtaskDateInput) subtaskDateInput.value = formatDate(currentDate);
+      } else if (subtaskViewSubMode === 'week') {
+        currentDate.setDate(currentDate.getDate() - 7);
+      } else {
+        currentDate.setMonth(currentDate.getMonth() - 1);
+      }
     } else if (currentMode === 'week') {
       if (weekViewSubMode === 'day') {
         currentDate.setDate(currentDate.getDate() - 1);
@@ -2882,8 +3326,17 @@ if (prevBtn) {
 
 if (nextBtn) {
   nextBtn.addEventListener('click', () => {
-    if (currentMode === 'month' || currentMode === 'personal' || currentMode === 'subtask') {
+    if (currentMode === 'month' || currentMode === 'personal') {
       currentDate.setMonth(currentDate.getMonth() + 1);
+    } else if (currentMode === 'subtask') {
+      if (subtaskViewSubMode === 'day') {
+        currentDate.setDate(currentDate.getDate() + 1);
+        if (subtaskDateInput) subtaskDateInput.value = formatDate(currentDate);
+      } else if (subtaskViewSubMode === 'week') {
+        currentDate.setDate(currentDate.getDate() + 7);
+      } else {
+        currentDate.setMonth(currentDate.getMonth() + 1);
+      }
     } else if (currentMode === 'week') {
       if (weekViewSubMode === 'day') {
         currentDate.setDate(currentDate.getDate() + 1);
