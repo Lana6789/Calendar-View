@@ -270,12 +270,12 @@ const COURSE_COLOR_PRESETS = [
   { category: '通識', label: '通識', hex: '#ffb6c1', rgb: '255/182/193' },
   { category: '系選修', label: '系選修', hex: '#7de173', rgb: '125/225/115' },
   { category: '英文', label: '英文', hex: '#ffaf64', rgb: '255/175/100' },
+  { category: '國文', label: '國文', hex: '#fae66e', rgb: '250/230/110' },
   { category: '體育', label: '體育', hex: '#9e9e9e', rgb: '158/158/158' },
   { category: '社團', label: '社團', hex: '#e8b8ff', rgb: '232/184/255' }
 ];
 
 const EXTRA_CATEGORY_COLORS = {
-  '國文': '#f59e0b',
   '社會實踐': '#10b981',
   '自由選修': '#8b5cf6',
   '其他': '#64748b'
@@ -4092,7 +4092,7 @@ const DOMAIN_DISPLAY_ORDER = [
   { key: '系必修', color: '#34d6fe' },
   { key: '系選修', color: '#7de173' },
   { key: '通識', color: '#ffb6c1' },
-  { key: '國文', color: '#f59e0b' },
+  { key: '國文', color: '#fae66e' },
   { key: '英文', color: '#ffaf64' },
   { key: '社會實踐', color: '#10b981' },
   { key: '自由選修', color: '#8b5cf6' },
@@ -4631,7 +4631,7 @@ function classifyCourseCategoryAndColor(rawLine, courseName) {
     return { category: '通識', color: '#ffb6c1' };
   }
   if (/大學國文|國文|文學與創作|應用文/i.test(combined)) {
-    return { category: '國文', color: EXTRA_CATEGORY_COLORS['國文'] };
+    return { category: '國文', color: '#fae66e' };
   }
   if (/社會實踐|服務學習|\bUSR\b/i.test(combined)) {
     return { category: '社會實踐', color: EXTRA_CATEGORY_COLORS['社會實踐'] };
