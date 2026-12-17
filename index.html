@@ -317,9 +317,17 @@
                         <div id="semester-tabs-bar" class="semester-tabs-bar"
                             style="display: flex; gap: 10px; border-bottom: 2px solid #dadce0; overflow-x: auto; padding-bottom: 4px; flex: 1;">
                         </div>
-                        <button id="open-add-semester-btn" class="btn-secondary"
-                            style="background-color: #1a73e8; color: white; border: none; font-weight: 500;">+
-                            新增學期方案</button>
+                        <div class="course-top-actions" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                            <button id="open-graduation-gpa-btn" class="btn-secondary btn-gpa-top" type="button" title="畢業門檻差距與整體 GPA 回顧">
+                                📊 畢業門檻 &amp; GPA
+                            </button>
+                            <button id="open-import-timetable-btn" class="btn-secondary" type="button" title="貼上課表文字或上傳 CSV 自動排課與配對顏色">
+                                📥 匯入課表
+                            </button>
+                            <button id="open-add-semester-btn" class="btn-secondary"
+                                style="background-color: #1a73e8; color: white; border: none; font-weight: 500;">+
+                                新增學期方案</button>
+                        </div>
                     </div>
 
                     <div id="active-semester-panel">
@@ -547,9 +555,50 @@
                         <span>至</span>
                         <input type="time" id="c-end-time" value="16:20" step="60">
                     </div>
-                    <div class="form-row">
-                        <label>代表色彩：</label>
-                        <input type="color" id="c-color" value="#ffb6c1">
+                    <div class="form-row course-meta-row">
+                        <div class="course-meta-field">
+                            <label for="c-credits">學分數：</label>
+                            <input type="number" id="c-credits" min="0" max="20" step="0.5" value="2" style="width: 72px; padding: 6px; border: 1px solid #dadce0; border-radius: 4px;">
+                        </div>
+                        <div class="course-meta-field">
+                            <label for="c-grade">學期成績：</label>
+                            <select id="c-grade" style="padding: 6px; border-radius: 4px; border: 1px solid #dadce0;">
+                                <option value="">修課中 / 未輸入</option>
+                                <option value="A+">A+ (90-100 / 4.3)</option>
+                                <option value="A">A (85-89 / 4.0)</option>
+                                <option value="A-">A- (80-84 / 3.7)</option>
+                                <option value="B+">B+ (77-79 / 3.3)</option>
+                                <option value="B">B (73-76 / 3.0)</option>
+                                <option value="B-">B- (70-72 / 2.7)</option>
+                                <option value="C+">C+ (67-69 / 2.3)</option>
+                                <option value="C">C (63-66 / 2.0)</option>
+                                <option value="C-">C- (60-62 / 1.7)</option>
+                                <option value="D">D (50-59 / 1.0 不及格)</option>
+                                <option value="F">F (&lt;50 / 0.0 不及格)</option>
+                                <option value="P">P (通過，計學分)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row" style="flex-direction: column; align-items: flex-start; gap: 8px;">
+                        <label>課程種類與代表色彩：</label>
+                        <div class="course-color-presets" id="c-color-presets"></div>
+                        <div class="course-custom-color-row hidden" id="c-custom-color-row">
+                            <div class="course-custom-field">
+                                <span style="font-size: 0.85rem; color: #3c4043; font-weight: 500;">顏色：</span>
+                                <input type="color" id="c-color" value="#34d6fe">
+                                <span id="c-color-rgb-label" style="font-size: 0.8rem; color: #5f6368;">RGB(52, 214, 254)</span>
+                            </div>
+                            <div class="course-custom-field" style="flex: 1; min-width: 170px;">
+                                <span style="font-size: 0.85rem; color: #3c4043; font-weight: 500; white-space: nowrap;">代表意涵：</span>
+                                <input type="text" id="c-custom-meaning" list="c-meaning-suggestions" placeholder="例如：國文、自由選修、社團..." autocomplete="off" style="flex: 1; padding: 5px 8px; border: 1px solid #dadce0; border-radius: 4px; font-size: 0.85rem;">
+                                <datalist id="c-meaning-suggestions">
+                                    <option value="國文"></option>
+                                    <option value="社會實踐"></option>
+                                    <option value="自由選修"></option>
+                                    <option value="其他"></option>
+                                </datalist>
+                            </div>
+                        </div>
                     </div>
                     <div style="display: flex; gap: 8px;">
                         <button id="save-course-btn"
@@ -582,6 +631,78 @@
                 <div id="master-course-section" style="margin-top: 16px;">
                     <h4>已建立的課程列表</h4>
                     <ul id="course-master-list" class="task-list" style="margin-top: 8px;"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 畢業門檻與整體 GPA Modal -->
+    <div id="graduation-gpa-modal" class="modal">
+        <div class="modal-content gpa-modal-content">
+            <div class="modal-header">
+                <h3>🎓 畢業門檻進度與整體 GPA 回顧</h3>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button type="button" id="toggle-gpa-settings-btn" class="btn-secondary" style="padding: 4px 10px; font-size: 0.82rem;">⚙️ 門檻設定</button>
+                    <span id="close-graduation-gpa-modal-btn" class="close-btn">&times;</span>
+                </div>
+            </div>
+            <div class="modal-body" id="graduation-gpa-body"></div>
+        </div>
+    </div>
+
+    <!-- 匯入課表 Modal -->
+    <div id="import-timetable-modal" class="modal">
+        <div class="modal-content import-modal-content">
+            <div class="modal-header">
+                <h3>📥 智慧匯入課表（自動配對科目種類與 RGB 顏色）</h3>
+                <span id="close-import-timetable-modal-btn" class="close-btn">&times;</span>
+            </div>
+            <div class="modal-body">
+                <div class="import-help-box">
+                    <div style="font-weight: 600; margin-bottom: 4px; color: #1a73e8;">支援貼上選課系統文字、課表清單或上傳 CSV 檔案</div>
+                    <div style="font-size: 0.82rem; color: #5f6368; line-height: 1.5;">
+                        每行一門課（逗號、Tab 或空白分隔皆可），可包含：<b>課名、星期／時間或節次（如 週一 13:20-16:20 或 M5-M7）、地點、學分、種類</b>。系統會自動辨識「系必修 / 通識 / 系選修 / 英文 / 體育 / 社團」並套用對應 RGB 顏色！
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+                        <button type="button" id="btn-load-import-sample" class="btn-secondary" style="font-size: 0.8rem; padding: 4px 10px;">📋 載入範例文字</button>
+                        <button type="button" id="btn-download-import-csv" class="btn-secondary" style="font-size: 0.8rem; padding: 4px 10px;">⬇️ 下載 CSV 範本</button>
+                        <label class="btn-secondary" style="font-size: 0.8rem; padding: 4px 10px; cursor: pointer; display: inline-flex; align-items: center;">
+                            📂 上傳 CSV / TXT 檔
+                            <input type="file" id="import-timetable-file" accept=".csv,.txt,.tsv" style="display: none;">
+                        </label>
+                    </div>
+                </div>
+
+                <textarea id="import-timetable-textarea" rows="6" placeholder="例如：&#10;經濟學 (上), 週一, 13:20-16:20, IB-409-1, 3, 系必修&#10;大一英文, 週二, 10:20-12:10, T4-201, 2, 英文&#10;羽球初級, 週三, 15:30-17:20, 體育館, 0&#10;電影藝術欣賞, 週四, 5-6節, IB-201, 2, 通識" style="width: 100%; padding: 10px; border: 1px solid #dadce0; border-radius: 6px; font-family: inherit; font-size: 0.88rem; margin-top: 10px;"></textarea>
+
+                <div style="display: flex; gap: 8px; margin-top: 10px;">
+                    <button type="button" id="btn-parse-timetable" style="flex: 1; padding: 8px 14px; background-color: #1a73e8; color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">🔍 解析並預覽配對結果</button>
+                </div>
+
+                <div id="import-preview-section" style="display: none; margin-top: 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+                        <span id="import-preview-summary" style="font-size: 0.88rem; font-weight: 600; color: #202124;"></span>
+                        <label style="font-size: 0.82rem; color: #5f6368; display: inline-flex; align-items: center; gap: 4px;">
+                            <input type="checkbox" id="import-clear-existing-checkbox"> 匯入前清空本學期既有課程
+                        </label>
+                    </div>
+                    <div class="import-preview-table-wrap">
+                        <table class="import-preview-table">
+                            <thead>
+                                <tr>
+                                    <th>匯入</th>
+                                    <th>課程名稱</th>
+                                    <th>星期</th>
+                                    <th>時間</th>
+                                    <th>地點</th>
+                                    <th>學分</th>
+                                    <th>種類與 RGB 配色</th>
+                                </tr>
+                            </thead>
+                            <tbody id="import-preview-tbody"></tbody>
+                        </table>
+                    </div>
+                    <button type="button" id="btn-confirm-import-timetable" style="width: 100%; margin-top: 12px; padding: 10px; background-color: #27ae60; color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.95rem;">✅ 確認排入目前學期課表</button>
                 </div>
             </div>
         </div>

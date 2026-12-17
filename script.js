@@ -264,6 +264,63 @@ let selectedSemesterId = 'sem_115_1';
 let editingSemesterId = null;
 let currentWeekOffset = 0;
 
+// 課程種類與預設 RGB 顏色 (依使用者指定)
+const COURSE_COLOR_PRESETS = [
+  { category: '系必修', label: '系必修', hex: '#34d6fe', rgb: '52/214/254' },
+  { category: '通識', label: '通識', hex: '#ffb6c1', rgb: '255/182/193' },
+  { category: '系選修', label: '系選修', hex: '#7de173', rgb: '125/225/115' },
+  { category: '英文', label: '英文', hex: '#ffaf64', rgb: '255/175/100' },
+  { category: '體育', label: '體育', hex: '#9e9e9e', rgb: '158/158/158' },
+  { category: '社團', label: '社團', hex: '#e8b8ff', rgb: '232/184/255' }
+];
+
+const EXTRA_CATEGORY_COLORS = {
+  '國文': '#f59e0b',
+  '社會實踐': '#10b981',
+  '自由選修': '#8b5cf6',
+  '其他': '#64748b'
+};
+
+const GRADE_POINTS_43 = {
+  'A+': 4.3, 'A': 4.0, 'A-': 3.7,
+  'B+': 3.3, 'B': 3.0, 'B-': 2.7,
+  'C+': 2.3, 'C': 2.0, 'C-': 1.7,
+  'D': 1.0, 'F': 0.0
+};
+
+const GRADE_POINTS_40 = {
+  'A+': 4.0, 'A': 4.0, 'A-': 3.7,
+  'B+': 3.3, 'B': 3.0, 'B-': 2.7,
+  'C+': 2.3, 'C': 2.0, 'C-': 1.7,
+  'D': 1.0, 'F': 0.0
+};
+
+const PASSING_GRADES = new Set(['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'P']);
+
+function getDefaultGraduationSettings() {
+  return {
+    totalCredits: 128,
+    gpaScale: 4.3,
+    domainTargets: {
+      '系必修': 71,
+      '系選修': 0,
+      '通識': 15,
+      '國文': 6,
+      '英文': 12,
+      '社會實踐': 1,
+      '自由選修': 0,
+      '體育': 0,
+      '社團': 0
+    }
+  };
+}
+
+let graduationSettings = getDefaultGraduationSettings();
+let gpaChartScope = 'overall'; // 'overall' | 'major'
+let showGpaSettingsPanel = false;
+let gpaActiveSemesterId = '';
+let pendingImportedCourses = [];
+
 let tasks = JSON.parse(localStorage.getItem('calendar_tasks') || 'null') || [];
 let personalTasks = JSON.parse(localStorage.getItem('calendar_personal_tasks') || 'null') || [];
 let subtaskPageTasks = JSON.parse(localStorage.getItem('calendar_subtask_page_tasks') || 'null') || [];
@@ -345,6 +402,14 @@ onAuthStateChanged(auth, (user) => {
           monthlyGoals = cloudData.monthlyGoals;
           localStorage.setItem('calendar_monthly_goals', JSON.stringify(monthlyGoals));
         }
+        if (cloudData.graduationSettings && typeof cloudData.graduationSettings === 'object') {
+          const def = getDefaultGraduationSettings();
+          graduationSettings = {
+            ...def,
+            ...cloudData.graduationSettings,
+            domainTargets: { ...def.domainTargets, ...(cloudData.graduationSettings.domainTargets || {}) }
+          };
+        }
       }
       renderView();
       if (taskModal && taskModal.style.display === 'flex') {
@@ -370,6 +435,7 @@ onAuthStateChanged(auth, (user) => {
     subtaskPageTasks = [];
     courseAttendance = {};
     courseTimeOverrides = {};
+    graduationSettings = getDefaultGraduationSettings();
     monthlyGoals = [];
     localStorage.setItem('calendar_monthly_goals', JSON.stringify(monthlyGoals));
     renderView();
@@ -419,6 +485,7 @@ function saveAllDataToFirebase(showAlertIfLoggedOut = false) {
     personalColorLegends: personalColorLegends,
     isPersonalLegendHidden: isPersonalLegendHidden,
     monthlyGoals: monthlyGoals,
+    graduationSettings: graduationSettings,
     updatedAt: new Date().toISOString()
   };
 
@@ -1117,11 +1184,18 @@ function renderCourseView() {
 
       const isWarning = status === '遲到' || status === '曠課';
       const statusClass = status === '期中考' || status === '期末考' ? 'status-exam' : ((status === '停課' || status === '請假') ? 'status-cancelled' : (isWarning ? 'status-warning' : ''));
+      const creditsVal = c.credits !== undefined && c.credits !== '' ? Number(c.credits) : null;
+      const catText = c.category || inferCourseCategoryByColor(c.color);
 
       card.innerHTML = `
-        <div class="course-name">${c.name}</div>
-        <div class="course-time">🕒 ${displayStart} - ${displayEnd}${timeOverride ? ' (已調整)' : ''}</div>
-        ${c.location ? `<div class="course-loc">📍 ${c.location}</div>` : ''}
+        <div class="course-name">${escapeHtml(c.name)}</div>
+        <div class="course-time">🕒 ${escapeHtml(displayStart)} - ${escapeHtml(displayEnd)}${timeOverride ? ' (已調整)' : ''}</div>
+        ${c.location ? `<div class="course-loc">📍 ${escapeHtml(c.location)}</div>` : ''}
+        <div class="course-card-meta">
+          ${catText ? `<span class="course-meta-pill">${escapeHtml(catText)}</span>` : ''}
+          ${creditsVal !== null ? `<span class="course-meta-pill">${creditsVal} 學分</span>` : ''}
+          ${c.grade ? `<span class="course-meta-pill grade-pill">成績: ${escapeHtml(c.grade)}</span>` : ''}
+        </div>
         <div class="course-status-badge ${statusClass}">狀態: ${status}</div>
       `;
 
@@ -1238,6 +1312,115 @@ if (deleteSemesterBtn) {
   });
 }
 
+function hexToRgbText(hex) {
+  const clean = String(hex || '').replace('#', '');
+  if (clean.length !== 6) return 'RGB(52, 214, 254)';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `RGB(${r}, ${g}, ${b})`;
+}
+
+function inferCourseCategoryByColor(hex) {
+  const norm = String(hex || '').toLowerCase();
+  const matched = COURSE_COLOR_PRESETS.find((p) => p.hex.toLowerCase() === norm);
+  return matched ? matched.category : '';
+}
+
+function getDefaultColorForCategory(cat) {
+  const preset = COURSE_COLOR_PRESETS.find((p) => p.category === cat);
+  if (preset) return preset.hex;
+  return EXTRA_CATEGORY_COLORS[cat] || '#34d6fe';
+}
+
+function updateCourseRgbLabel(hex) {
+  const lbl = document.getElementById('c-color-rgb-label');
+  if (lbl) lbl.textContent = hexToRgbText(hex);
+}
+
+let activeCoursePresetCategory = '系必修';
+let isCourseCustomColorOpen = false;
+
+function renderCourseColorPresets(activeHex, activeCat = '') {
+  const container = document.getElementById('c-color-presets');
+  const customRow = document.getElementById('c-custom-color-row');
+  const colorInput = document.getElementById('c-color');
+  const meaningInput = document.getElementById('c-custom-meaning');
+  if (!container) return;
+
+  const normHex = String(activeHex || '#34d6fe').toLowerCase();
+  const matchedPreset = !isCourseCustomColorOpen
+    ? COURSE_COLOR_PRESETS.find((p) => p.hex.toLowerCase() === normHex && (!activeCat || p.category === activeCat))
+    : null;
+
+  container.innerHTML = '';
+  COURSE_COLOR_PRESETS.forEach((preset) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'course-color-chip';
+    if (!isCourseCustomColorOpen && matchedPreset && matchedPreset.hex === preset.hex) {
+      btn.classList.add('selected');
+      activeCoursePresetCategory = preset.category;
+    }
+    btn.title = `${preset.label} RGB(${preset.rgb})`;
+    btn.innerHTML = `
+      <span class="course-color-swatch" style="background-color: ${preset.hex};"></span>
+      <span>${preset.label}</span>
+    `;
+    btn.addEventListener('click', () => {
+      isCourseCustomColorOpen = false;
+      activeCoursePresetCategory = preset.category;
+      if (colorInput) colorInput.value = preset.hex;
+      if (meaningInput) meaningInput.value = '';
+      updateCourseRgbLabel(preset.hex);
+      renderCourseColorPresets(preset.hex, preset.category);
+    });
+    container.appendChild(btn);
+  });
+
+  const otherBtn = document.createElement('button');
+  otherBtn.type = 'button';
+  otherBtn.className = 'course-color-chip';
+  const isCustomActive = isCourseCustomColorOpen || !matchedPreset;
+  if (isCustomActive) {
+    otherBtn.classList.add('selected');
+    isCourseCustomColorOpen = true;
+  }
+  otherBtn.innerHTML = `
+    <span class="course-color-swatch" style="background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);"></span>
+    <span>🎨 自訂顏色</span>
+  `;
+  otherBtn.addEventListener('click', () => {
+    if (isCourseCustomColorOpen) {
+      // 若已展開再點一次，可收合並回到預設「系必修」
+      isCourseCustomColorOpen = false;
+      const fallback = COURSE_COLOR_PRESETS[0];
+      activeCoursePresetCategory = fallback.category;
+      if (colorInput) colorInput.value = fallback.hex;
+      renderCourseColorPresets(fallback.hex, fallback.category);
+    } else {
+      isCourseCustomColorOpen = true;
+      renderCourseColorPresets(colorInput ? colorInput.value : normHex, meaningInput ? meaningInput.value.trim() : activeCat);
+      if (meaningInput) meaningInput.focus();
+    }
+  });
+  container.appendChild(otherBtn);
+
+  if (customRow) {
+    customRow.classList.toggle('hidden', !isCourseCustomColorOpen);
+  }
+  updateCourseRgbLabel(normHex);
+}
+
+const cColorEl = document.getElementById('c-color');
+if (cColorEl) {
+  cColorEl.addEventListener('input', () => {
+    isCourseCustomColorOpen = true;
+    updateCourseRgbLabel(cColorEl.value);
+    renderCourseColorPresets(cColorEl.value, document.getElementById('c-custom-meaning')?.value.trim() || '');
+  });
+}
+
 function openCourseEditModal(course = null, dateStr = '') {
   editingCourseId = course ? course.id : null;
   selectedAttDateStr = dateStr;
@@ -1250,7 +1433,21 @@ function openCourseEditModal(course = null, dateStr = '') {
     document.getElementById('c-dayofweek').value = course.dayOfWeek;
     document.getElementById('c-start-time').value = course.startTime;
     document.getElementById('c-end-time').value = course.endTime;
-    document.getElementById('c-color').value = course.color || '#ffb6c1';
+    const courseColor = course.color || '#ffb6c1';
+    const courseCat = course.category || inferCourseCategoryByColor(courseColor) || '系必修';
+    const cCredits = document.getElementById('c-credits');
+    const cGrade = document.getElementById('c-grade');
+    const cMeaning = document.getElementById('c-custom-meaning');
+    if (cCredits) cCredits.value = course.credits !== undefined && course.credits !== '' ? course.credits : 2;
+    if (cGrade) cGrade.value = course.grade || '';
+    const isPreset = COURSE_COLOR_PRESETS.some(
+      (p) => p.hex.toLowerCase() === courseColor.toLowerCase() && p.category === courseCat
+    );
+    isCourseCustomColorOpen = !isPreset;
+    activeCoursePresetCategory = courseCat;
+    if (cMeaning) cMeaning.value = isPreset ? '' : courseCat;
+    document.getElementById('c-color').value = courseColor;
+    renderCourseColorPresets(courseColor, courseCat);
 
     if (deleteCourseBtn) deleteCourseBtn.style.display = 'block';
 
@@ -1324,7 +1521,16 @@ function openCourseEditModal(course = null, dateStr = '') {
     document.getElementById('c-dayofweek').value = 1;
     document.getElementById('c-start-time').value = '13:20';
     document.getElementById('c-end-time').value = '16:20';
-    document.getElementById('c-color').value = '#ffb6c1';
+    const cCredits = document.getElementById('c-credits');
+    const cGrade = document.getElementById('c-grade');
+    const cMeaning = document.getElementById('c-custom-meaning');
+    if (cCredits) cCredits.value = 3;
+    if (cGrade) cGrade.value = '';
+    if (cMeaning) cMeaning.value = '';
+    isCourseCustomColorOpen = false;
+    activeCoursePresetCategory = '系必修';
+    document.getElementById('c-color').value = '#34d6fe';
+    renderCourseColorPresets('#34d6fe', '系必修');
 
     if (deleteCourseBtn) deleteCourseBtn.style.display = 'none';
     if (attendanceSection) attendanceSection.style.display = 'none';
@@ -1414,6 +1620,13 @@ if (saveCourseBtn) {
     const sTime = document.getElementById('c-start-time').value;
     const eTime = document.getElementById('c-end-time').value;
     const color = document.getElementById('c-color').value;
+    const creditsRaw = document.getElementById('c-credits')?.value;
+    const credits = creditsRaw !== undefined && creditsRaw !== '' ? Math.max(0, Number(creditsRaw)) : 0;
+    const grade = document.getElementById('c-grade')?.value || '';
+    const customMeaning = document.getElementById('c-custom-meaning')?.value.trim() || '';
+    const category = isCourseCustomColorOpen
+      ? (customMeaning || '其他')
+      : (activeCoursePresetCategory || inferCourseCategoryByColor(color) || '系必修');
 
     if (!name) {
       alert('請輸入課程名稱！');
@@ -1431,6 +1644,9 @@ if (saveCourseBtn) {
         course.startTime = sTime;
         course.endTime = eTime;
         course.color = color;
+        course.credits = credits;
+        course.grade = grade;
+        course.category = category;
       }
     } else {
       curSem.courses.push({
@@ -1440,7 +1656,10 @@ if (saveCourseBtn) {
         dayOfWeek: Number(dow),
         startTime: sTime,
         endTime: eTime,
-        color: color
+        color: color,
+        credits: credits,
+        grade: grade,
+        category: category
       });
     }
 
@@ -1479,9 +1698,13 @@ function renderCourseMasterList() {
     const li = document.createElement('li');
     li.className = 'modal-task-item';
     const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
+    const creditsText = c.credits !== undefined && c.credits !== '' ? ` · ${c.credits}學分` : '';
+    const gradeText = c.grade ? ` · ${c.grade}` : '';
+    const catText = c.category || inferCourseCategoryByColor(c.color);
+    const catBadge = catText ? `[${catText}] ` : '';
     li.innerHTML = `
       <span class="task-color-dot" style="background-color: ${c.color}"></span>
-      <span class="task-text">${c.name} (週${dayNames[c.dayOfWeek]} ${c.startTime}-${c.endTime})</span>
+      <span class="task-text">${escapeHtml(catBadge)}${escapeHtml(c.name)} (週${dayNames[c.dayOfWeek]} ${escapeHtml(c.startTime)}-${escapeHtml(c.endTime)}${escapeHtml(creditsText)}${escapeHtml(gradeText)})</span>
       <button class="delete-btn" style="padding: 2px 6px;">刪除</button>
     `;
 
@@ -3215,6 +3438,8 @@ window.addEventListener('click', (e) => {
   if (e.target === guideModal && guideModal) guideModal.style.display = 'none';
   if (e.target === deleteScopeModal && deleteScopeModal) closeDeleteScopeModal();
   if (e.target === legendModal && legendModal) legendModal.style.display = 'none';
+  if (e.target === graduationGpaModal && graduationGpaModal) graduationGpaModal.style.display = 'none';
+  if (e.target === importTimetableModal && importTimetableModal) importTimetableModal.style.display = 'none';
 });
 
 if (viewPersonalBtn) viewPersonalBtn.addEventListener('click', () => { currentMode = 'personal'; setActiveNavBtn(viewPersonalBtn); renderView(); });
@@ -3296,6 +3521,8 @@ document.addEventListener('keydown', (e) => {
       if (guideModal) guideModal.style.display = 'none';
       if (deleteScopeModal) closeDeleteScopeModal();
       if (legendModal) legendModal.style.display = 'none';
+      if (graduationGpaModal) graduationGpaModal.style.display = 'none';
+      if (importTimetableModal) importTimetableModal.style.display = 'none';
     }
   }
 });
@@ -3836,4 +4063,942 @@ function renderMonthlyGoalDetail(goalId) {
       if (e.key === 'Enter') handleAddSong();
     });
   }
+}
+
+// ==========================================
+// 畢業門檻進度 & 整體 GPA 回顧與計算 + 智慧匯入課表
+// ==========================================
+const graduationGpaModal = document.getElementById('graduation-gpa-modal');
+const graduationGpaBody = document.getElementById('graduation-gpa-body');
+const openGraduationGpaBtn = document.getElementById('open-graduation-gpa-btn');
+const closeGraduationGpaModalBtn = document.getElementById('close-graduation-gpa-modal-btn');
+const toggleGpaSettingsBtn = document.getElementById('toggle-gpa-settings-btn');
+
+const importTimetableModal = document.getElementById('import-timetable-modal');
+const openImportTimetableBtn = document.getElementById('open-import-timetable-btn');
+const closeImportTimetableModalBtn = document.getElementById('close-import-timetable-modal-btn');
+const importTimetableTextarea = document.getElementById('import-timetable-textarea');
+const importTimetableFile = document.getElementById('import-timetable-file');
+const btnLoadImportSample = document.getElementById('btn-load-import-sample');
+const btnDownloadImportCsv = document.getElementById('btn-download-import-csv');
+const btnParseTimetable = document.getElementById('btn-parse-timetable');
+const importPreviewSection = document.getElementById('import-preview-section');
+const importPreviewSummary = document.getElementById('import-preview-summary');
+const importPreviewTbody = document.getElementById('import-preview-tbody');
+const importClearExistingCheckbox = document.getElementById('import-clear-existing-checkbox');
+const btnConfirmImportTimetable = document.getElementById('btn-confirm-import-timetable');
+
+const DOMAIN_DISPLAY_ORDER = [
+  { key: '系必修', color: '#34d6fe' },
+  { key: '系選修', color: '#7de173' },
+  { key: '通識', color: '#ffb6c1' },
+  { key: '國文', color: '#f59e0b' },
+  { key: '英文', color: '#ffaf64' },
+  { key: '社會實踐', color: '#10b981' },
+  { key: '自由選修', color: '#8b5cf6' },
+  { key: '體育', color: '#9e9e9e' },
+  { key: '社團', color: '#e8b8ff' }
+];
+
+const GRADE_DIST_ORDER = ['A+', 'A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D', 'F', 'P'];
+
+function getCourseEffectiveCategory(course) {
+  if (course && course.category) return course.category;
+  const inferred = inferCourseCategoryByColor(course?.color);
+  return inferred || '其他';
+}
+
+function getGradePointMap() {
+  return Number(graduationSettings.gpaScale) === 4.0 ? GRADE_POINTS_40 : GRADE_POINTS_43;
+}
+
+function computeGraduationAndGpaMetrics() {
+  const gpMap = getGradePointMap();
+  const domainEarned = {};
+  DOMAIN_DISPLAY_ORDER.forEach((d) => { domainEarned[d.key] = 0; });
+  domainEarned['其他'] = 0;
+
+  let totalEarnedCredits = 0;
+  let totalInProgressCredits = 0;
+
+  let overallPointsSum = 0;
+  let overallGpaCredits = 0;
+  let majorPointsSum = 0;
+  let majorGpaCredits = 0;
+
+  const overallDist = {};
+  const majorDist = {};
+  GRADE_DIST_ORDER.forEach((g) => { overallDist[g] = 0; majorDist[g] = 0; });
+
+  const semesterSeries = [];
+
+  // 依開學日由早到晚排列學期作為趨勢線順序
+  const sortedSems = [...semesters].sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''));
+
+  sortedSems.forEach((sem) => {
+    let semOverallPts = 0;
+    let semOverallCr = 0;
+    let semMajorPts = 0;
+    let semMajorCr = 0;
+    let semEarnedCr = 0;
+
+    (sem.courses || []).forEach((c) => {
+      const cr = Math.max(0, Number(c.credits) || 0);
+      const cat = getCourseEffectiveCategory(c);
+      const isMajor = cat === '系必修' || cat === '系選修';
+      const grade = (c.grade || '').trim();
+
+      if (!grade) {
+        if (cr > 0) totalInProgressCredits += cr;
+        return;
+      }
+
+      if (PASSING_GRADES.has(grade) && cr > 0) {
+        totalEarnedCredits += cr;
+        semEarnedCr += cr;
+        domainEarned[cat] = (domainEarned[cat] || 0) + cr;
+      }
+
+      if (GRADE_DIST_ORDER.includes(grade)) {
+        overallDist[grade] = (overallDist[grade] || 0) + 1;
+        if (isMajor) majorDist[grade] = (majorDist[grade] || 0) + 1;
+      }
+
+      if (Object.prototype.hasOwnProperty.call(gpMap, grade) && cr > 0) {
+        const gp = gpMap[grade];
+        overallPointsSum += gp * cr;
+        overallGpaCredits += cr;
+        semOverallPts += gp * cr;
+        semOverallCr += cr;
+
+        if (isMajor) {
+          majorPointsSum += gp * cr;
+          majorGpaCredits += cr;
+          semMajorPts += gp * cr;
+          semMajorCr += cr;
+        }
+      }
+    });
+
+    semesterSeries.push({
+      id: sem.id,
+      name: sem.name,
+      overallGpa: semOverallCr > 0 ? +(semOverallPts / semOverallCr).toFixed(2) : null,
+      majorGpa: semMajorCr > 0 ? +(semMajorPts / semMajorCr).toFixed(2) : null,
+      earnedCredits: semEarnedCr
+    });
+  });
+
+  const totalTarget = Math.max(1, Number(graduationSettings.totalCredits) || 128);
+  const progressPct = Math.min(100, (totalEarnedCredits / totalTarget) * 100);
+  const remainingCredits = Math.max(0, totalTarget - totalEarnedCredits);
+
+  return {
+    totalTarget,
+    totalEarnedCredits,
+    totalInProgressCredits,
+    progressPct,
+    remainingCredits,
+    overallGpa: overallGpaCredits > 0 ? (overallPointsSum / overallGpaCredits).toFixed(2) : '0',
+    hasOverallGrades: overallGpaCredits > 0,
+    majorGpa: majorGpaCredits > 0 ? (majorPointsSum / majorGpaCredits).toFixed(2) : '—',
+    hasMajorGrades: majorGpaCredits > 0,
+    domainEarned,
+    semesterSeries,
+    overallDist,
+    majorDist
+  };
+}
+
+function buildGpaTrendSvg(series, scope) {
+  const scale = Number(graduationSettings.gpaScale) || 4.3;
+  const pts = series.filter((s) => (scope === 'major' ? s.majorGpa !== null : s.overallGpa !== null));
+  if (pts.length === 0) {
+    return '<div class="gpa-chart-placeholder">輸入成績後顯示各學期趨勢</div>';
+  }
+
+  const W = 540;
+  const H = 165;
+  const padL = 36;
+  const padR = 24;
+  const padT = 22;
+  const padB = 30;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const yTicks = [0, +(scale / 2).toFixed(1), scale];
+  let gridLines = '';
+  yTicks.forEach((tv) => {
+    const y = padT + plotH - (tv / scale) * plotH;
+    gridLines += `
+      <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#eceff1" stroke-dasharray="3,3" />
+      <text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#70757a">${tv}</text>
+    `;
+  });
+
+  const coords = pts.map((item, idx) => {
+    const val = scope === 'major' ? item.majorGpa : item.overallGpa;
+    const x = pts.length === 1 ? padL + plotW / 2 : padL + (idx / (pts.length - 1)) * plotW;
+    const y = padT + plotH - (val / scale) * plotH;
+    return { x, y, val, name: item.name };
+  });
+
+  const polyPoints = coords.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const dots = coords.map((p) => `
+    <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="#1a73e8" stroke="#ffffff" stroke-width="2" />
+    <text x="${p.x.toFixed(1)}" y="${(p.y - 9).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="#1a73e8">${p.val.toFixed(2)}</text>
+    <text x="${p.x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#5f6368">${escapeHtml(p.name)}</text>
+  `).join('');
+
+  return `
+    <svg viewBox="0 0 ${W} ${H}" style="width: 100%; height: auto; display: block;">
+      ${gridLines}
+      ${coords.length > 1 ? `<polyline fill="none" stroke="#1a73e8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${polyPoints}" />` : ''}
+      ${dots}
+    </svg>
+  `;
+}
+
+function buildGradeDistHtml(distObj) {
+  const entries = GRADE_DIST_ORDER.map((g) => ({ grade: g, count: distObj[g] || 0 })).filter((e) => e.count > 0);
+  if (entries.length === 0) {
+    return '<div class="gpa-chart-placeholder">輸入成績後顯示分佈</div>';
+  }
+  const maxCount = Math.max(...entries.map((e) => e.count), 1);
+  return `
+    <div class="gpa-dist-list">
+      ${entries.map((e) => `
+        <div class="gpa-dist-row">
+          <span style="font-weight: 700; color: #3c4043;">${e.grade}</span>
+          <div class="gpa-dist-bar-track">
+            <div class="gpa-dist-bar-fill" style="width: ${(e.count / maxCount) * 100}%;"></div>
+          </div>
+          <span style="text-align: right; color: #5f6368;">${e.count} 門</span>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderGraduationGpaDashboard() {
+  if (!graduationGpaBody) return;
+  if (!gpaActiveSemesterId || !semesters.some((s) => s.id === gpaActiveSemesterId)) {
+    gpaActiveSemesterId = getCurrentSemester()?.id || (semesters[0]?.id || '');
+  }
+
+  const m = computeGraduationAndGpaMetrics();
+  const radius = 48;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference * (1 - m.progressPct / 100);
+  const scaleText = Number(graduationSettings.gpaScale) === 4.0 ? '4.0' : '4.3';
+  const pctFormatted = Number.isInteger(m.progressPct) ? m.progressPct : m.progressPct.toFixed(1);
+
+  const settingsHtml = showGpaSettingsPanel ? `
+    <div class="gpa-settings-panel">
+      <div style="font-weight: 700; font-size: 0.9rem; color: #202124;">⚙️ 畢業門檻與 GPA 制度設定</div>
+      <div class="gpa-settings-grid">
+        <div class="gpa-setting-item">
+          <span>畢業總學分</span>
+          <input type="number" id="gpa-set-total-credits" min="1" max="300" value="${m.totalTarget}">
+        </div>
+        <div class="gpa-setting-item">
+          <span>GPA 滿分</span>
+          <select id="gpa-set-scale">
+            <option value="4.3" ${scaleText === '4.3' ? 'selected' : ''}>4.3 制</option>
+            <option value="4.0" ${scaleText === '4.0' ? 'selected' : ''}>4.0 制</option>
+          </select>
+        </div>
+        ${DOMAIN_DISPLAY_ORDER.map((d) => `
+          <div class="gpa-setting-item">
+            <span>${d.key}</span>
+            <input type="number" class="gpa-domain-target-input" data-domain="${d.key}" min="0" max="200" value="${Number(graduationSettings.domainTargets[d.key] || 0)}">
+          </div>
+        `).join('')}
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px;">
+        <button type="button" id="btn-save-gpa-settings" style="padding: 6px 14px; background-color: #1a73e8; color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">儲存設定</button>
+      </div>
+    </div>
+  ` : '';
+
+  const standardKeys = new Set(DOMAIN_DISPLAY_ORDER.map((d) => d.key));
+  const extraDomainItems = Object.entries(m.domainEarned)
+    .filter(([k, v]) => !standardKeys.has(k) && v > 0)
+    .map(([k]) => ({ key: k, color: '#64748b' }));
+
+  const domainRowsHtml = [...DOMAIN_DISPLAY_ORDER, ...extraDomainItems].map((d) => {
+    const earned = m.domainEarned[d.key] || 0;
+    const target = Number(graduationSettings.domainTargets[d.key] || 0);
+    if ((d.key === '體育' || d.key === '社團') && earned === 0 && target === 0) return '';
+    const fillPct = target > 0 ? Math.min(100, (earned / target) * 100) : (earned > 0 ? 100 : 0);
+    const rightCell = target > 0
+      ? `<span class="gpa-domain-val">${earned} / ${target}</span>`
+      : `<button type="button" class="gpa-set-target-btn" data-quick-target="${escapeHtml(d.key)}">${earned > 0 ? `${earned} 學分 · ` : ''}設定目標</button>`;
+
+    return `
+      <div class="gpa-domain-row">
+        <div class="gpa-domain-name">
+          <span class="course-color-swatch" style="width: 10px; height: 10px; background-color: ${d.color};"></span>
+          <span>${escapeHtml(d.key)}</span>
+        </div>
+        <div class="gpa-domain-bar-track">
+          <div class="gpa-domain-bar-fill" style="width: ${fillPct}%; background-color: ${d.color};"></div>
+        </div>
+        <div style="text-align: right;">${rightCell}</div>
+      </div>
+    `;
+  }).join('');
+
+  const activeSem = semesters.find((s) => s.id === gpaActiveSemesterId) || semesters[0];
+  const activeSemSeries = m.semesterSeries.find((s) => s.id === activeSem?.id);
+  const semCourses = activeSem ? (activeSem.courses || []) : [];
+  const todayStrGpa = formatDate(new Date());
+  const semEndedWithUngraded = activeSem && activeSem.endDate && activeSem.endDate < todayStrGpa
+    ? semCourses.filter((c) => !c.grade).length
+    : 0;
+
+  const gradeRowsHtml = semCourses.length === 0
+    ? '<tr><td colspan="4" style="text-align: center; color: #787774; padding: 16px;">此學期尚無課程，請先於課程頁面新增或匯入課表。</td></tr>'
+    : semCourses.map((c) => {
+        const cr = c.credits !== undefined && c.credits !== '' ? Number(c.credits) : 0;
+        const cat = getCourseEffectiveCategory(c);
+        return `
+          <tr>
+            <td>
+              <div style="display: flex; align-items: center; gap: 6px; font-weight: 600;">
+                <span class="task-color-dot" style="background-color: ${c.color || '#34d6fe'};"></span>
+                <span>${escapeHtml(c.name)}</span>
+              </div>
+            </td>
+            <td>
+              <select class="gpa-inline-cat" data-sem-id="${activeSem.id}" data-course-id="${c.id}">
+                ${['系必修', '系選修', '通識', '英文', '國文', '社會實踐', '自由選修', '體育', '社團', '其他'].map((opt) =>
+                  `<option value="${opt}" ${cat === opt ? 'selected' : ''}>${opt}</option>`
+                ).join('')}
+              </select>
+            </td>
+            <td>
+              <input type="number" class="gpa-inline-credits" data-sem-id="${activeSem.id}" data-course-id="${c.id}" min="0" max="20" step="0.5" value="${cr}" style="width: 58px;">
+            </td>
+            <td>
+              <select class="gpa-inline-grade" data-sem-id="${activeSem.id}" data-course-id="${c.id}">
+                <option value="" ${!c.grade ? 'selected' : ''}>修課中</option>
+                ${GRADE_DIST_ORDER.map((g) => `<option value="${g}" ${c.grade === g ? 'selected' : ''}>${g}</option>`).join('')}
+              </select>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+  graduationGpaBody.innerHTML = `
+    <div class="gpa-dashboard">
+      ${settingsHtml}
+
+      <div class="gpa-summary-card">
+        <div class="gpa-ring-wrap">
+          <svg class="gpa-ring-svg" viewBox="0 0 118 118">
+            <circle class="gpa-ring-track" cx="59" cy="59" r="${radius}"></circle>
+            <circle class="gpa-ring-progress" cx="59" cy="59" r="${radius}"
+              stroke-dasharray="${circumference.toFixed(2)}"
+              stroke-dashoffset="${offset.toFixed(2)}"
+              style="stroke: ${m.remainingCredits === 0 ? '#27ae60' : '#1a73e8'};"></circle>
+          </svg>
+          <div class="gpa-ring-center">
+            <span class="gpa-ring-earned">${m.totalEarnedCredits}</span>
+            <span class="gpa-ring-total">/ ${m.totalTarget}</span>
+          </div>
+        </div>
+
+        <div class="gpa-summary-info">
+          <div class="gpa-progress-headline">
+            <span>畢業進度</span>
+            <span class="gpa-progress-pct">${pctFormatted}%</span>
+            <span class="gpa-progress-gap">· ${m.remainingCredits > 0 ? `還差 ${m.remainingCredits} 學分` : '🎉 已達成總學分門檻！'}</span>
+            ${m.totalInProgressCredits > 0 ? `<span class="gpa-progress-gap">(修課中 ${m.totalInProgressCredits} 學分)</span>` : ''}
+          </div>
+          <div class="gpa-metrics-grid">
+            <div>
+              <div class="gpa-metric-label">整體績點</div>
+              <div class="gpa-metric-val">
+                <span class="gpa-metric-num">${m.overallGpa}</span>
+                <span class="gpa-metric-scale">/ ${scaleText}</span>
+              </div>
+            </div>
+            <div>
+              <div class="gpa-metric-label">主修績點</div>
+              <div class="gpa-metric-val">
+                <span class="gpa-metric-num">${m.majorGpa}</span>
+                ${m.hasMajorGrades ? `<span class="gpa-metric-scale">/ ${scaleText}</span>` : ''}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gpa-section-card">
+        <div class="gpa-section-header">
+          <div class="gpa-section-title">
+            <span>各領域學分</span>
+            <button type="button" id="btn-inline-edit-targets" class="gpa-set-target-btn" title="編輯各領域目標學分">✏️</button>
+          </div>
+        </div>
+        <div class="gpa-domain-list">${domainRowsHtml}</div>
+      </div>
+
+      <div class="gpa-section-card">
+        <div class="gpa-section-header">
+          <div class="gpa-scope-pills">
+            <button type="button" class="gpa-scope-btn ${gpaChartScope === 'overall' ? 'active' : ''}" data-gpa-scope="overall">● 整體</button>
+            <button type="button" class="gpa-scope-btn ${gpaChartScope === 'major' ? 'active' : ''}" data-gpa-scope="major">● 主修</button>
+          </div>
+          <span style="font-size: 0.78rem; color: #70757a;">${gpaChartScope === 'overall' ? '全校學期課程統計' : '系必修 / 系選修統計'}</span>
+        </div>
+        <div>
+          <div style="font-size: 0.85rem; font-weight: 600; color: #3c4043; margin-bottom: 4px;">各學期 GPA 趨勢</div>
+          ${buildGpaTrendSvg(m.semesterSeries, gpaChartScope)}
+        </div>
+        <div style="border-top: 1px solid #f1f3f4; padding-top: 10px;">
+          <div style="font-size: 0.85rem; font-weight: 600; color: #3c4043; margin-bottom: 6px;">成績等第分佈</div>
+          ${buildGradeDistHtml(gpaChartScope === 'major' ? m.majorDist : m.overallDist)}
+        </div>
+      </div>
+
+      <div class="gpa-section-card">
+        <div class="gpa-section-header" style="flex-wrap: wrap;">
+          <div class="gpa-section-title">📝 學期成績與學分登記</div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 0.82rem; color: #1a73e8; font-weight: 600;">
+              本學期 GPA：${activeSemSeries?.overallGpa !== null && activeSemSeries?.overallGpa !== undefined ? activeSemSeries.overallGpa.toFixed(2) : '—'}
+            </span>
+            <select id="gpa-sem-selector" style="padding: 4px 8px; border: 1px solid #dadce0; border-radius: 6px; font-size: 0.84rem;">
+              ${semesters.map((s) => `<option value="${s.id}" ${s.id === activeSem?.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        ${semEndedWithUngraded > 0 ? `<div style="font-size: 0.82rem; color: #b45309; background-color: #fef7e0; border: 1px solid #f6e0b5; border-radius: 6px; padding: 6px 10px;">💡 此學期已結束，尚有 <b>${semEndedWithUngraded}</b> 門課未輸入成績；填入及格成績後即會自動計入畢業學分與 GPA！</div>` : ''}
+        <div class="gpa-grade-table-wrap">
+          <table class="gpa-grade-table">
+            <thead>
+              <tr>
+                <th>課程名稱</th>
+                <th>領域</th>
+                <th>學分</th>
+                <th>學期成績</th>
+              </tr>
+            </thead>
+            <tbody>${gradeRowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const saveSettingsBtn = document.getElementById('btn-save-gpa-settings');
+  if (saveSettingsBtn) {
+    saveSettingsBtn.addEventListener('click', () => {
+      const totVal = parseInt(document.getElementById('gpa-set-total-credits')?.value || '128', 10);
+      const scaleVal = parseFloat(document.getElementById('gpa-set-scale')?.value || '4.3');
+      graduationSettings.totalCredits = Math.max(1, totVal || 128);
+      graduationSettings.gpaScale = scaleVal === 4.0 ? 4.0 : 4.3;
+      graduationGpaBody.querySelectorAll('.gpa-domain-target-input').forEach((inp) => {
+        const dom = inp.getAttribute('data-domain');
+        graduationSettings.domainTargets[dom] = Math.max(0, parseInt(inp.value || '0', 10) || 0);
+      });
+      showGpaSettingsPanel = false;
+      saveAllDataToFirebase();
+      renderGraduationGpaDashboard();
+    });
+  }
+
+  const inlineEditTargetsBtn = document.getElementById('btn-inline-edit-targets');
+  if (inlineEditTargetsBtn) {
+    inlineEditTargetsBtn.addEventListener('click', () => {
+      showGpaSettingsPanel = !showGpaSettingsPanel;
+      renderGraduationGpaDashboard();
+    });
+  }
+
+  graduationGpaBody.querySelectorAll('[data-quick-target]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dom = btn.getAttribute('data-quick-target');
+      const curVal = Number(graduationSettings.domainTargets[dom] || 0);
+      const input = prompt(`請設定「${dom}」畢業目標學分數（輸入 0 表示暫不設定）：`, String(curVal));
+      if (input === null) return;
+      const num = Math.max(0, parseInt(input, 10) || 0);
+      graduationSettings.domainTargets[dom] = num;
+      saveAllDataToFirebase();
+      renderGraduationGpaDashboard();
+    });
+  });
+
+  graduationGpaBody.querySelectorAll('[data-gpa-scope]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      gpaChartScope = btn.getAttribute('data-gpa-scope');
+      renderGraduationGpaDashboard();
+    });
+  });
+
+  const semSelector = document.getElementById('gpa-sem-selector');
+  if (semSelector) {
+    semSelector.addEventListener('change', () => {
+      gpaActiveSemesterId = semSelector.value;
+      renderGraduationGpaDashboard();
+    });
+  }
+
+  const updateInlineCourseField = (el, field, val) => {
+    const semId = el.getAttribute('data-sem-id');
+    const cId = el.getAttribute('data-course-id');
+    const sem = semesters.find((s) => s.id === semId);
+    const course = sem?.courses?.find((c) => c.id === cId);
+    if (!course) return;
+    course[field] = val;
+    if (field === 'category') {
+      const preset = COURSE_COLOR_PRESETS.find((p) => p.category === val);
+      if (preset) course.color = preset.hex;
+    }
+    saveAllDataToFirebase();
+    renderCourseView();
+    renderGraduationGpaDashboard();
+  };
+
+  graduationGpaBody.querySelectorAll('.gpa-inline-grade').forEach((sel) => {
+    sel.addEventListener('change', () => updateInlineCourseField(sel, 'grade', sel.value));
+  });
+  graduationGpaBody.querySelectorAll('.gpa-inline-credits').forEach((inp) => {
+    inp.addEventListener('change', () => updateInlineCourseField(inp, 'credits', Math.max(0, Number(inp.value) || 0)));
+  });
+  graduationGpaBody.querySelectorAll('.gpa-inline-cat').forEach((sel) => {
+    sel.addEventListener('change', () => updateInlineCourseField(sel, 'category', sel.value));
+  });
+}
+
+if (openGraduationGpaBtn) {
+  openGraduationGpaBtn.addEventListener('click', () => {
+    showGpaSettingsPanel = false;
+    gpaActiveSemesterId = selectedSemesterId;
+    renderGraduationGpaDashboard();
+    if (graduationGpaModal) graduationGpaModal.style.display = 'flex';
+  });
+}
+if (closeGraduationGpaModalBtn) {
+  closeGraduationGpaModalBtn.addEventListener('click', () => {
+    if (graduationGpaModal) graduationGpaModal.style.display = 'none';
+  });
+}
+if (toggleGpaSettingsBtn) {
+  toggleGpaSettingsBtn.addEventListener('click', () => {
+    showGpaSettingsPanel = !showGpaSettingsPanel;
+    renderGraduationGpaDashboard();
+  });
+}
+
+// ---------- 智慧課表匯入 & 自動配對種類/RGB 顏色 ----------
+const PERIOD_TIME_TABLE = {
+  '1': ['08:10', '09:00'],
+  '2': ['09:10', '10:00'],
+  '3': ['10:20', '11:10'],
+  '4': ['11:20', '12:10'],
+  'N': ['12:20', '13:10'],
+  '5': ['13:20', '14:10'],
+  '6': ['14:20', '15:10'],
+  '7': ['15:30', '16:20'],
+  '8': ['16:30', '17:20'],
+  '9': ['17:30', '18:20'],
+  '10': ['18:25', '19:15'],
+  '11': ['19:20', '20:10'],
+  '12': ['20:15', '21:05'],
+  '13': ['21:10', '22:00'],
+  'A': ['18:25', '19:15'],
+  'B': ['19:20', '20:10'],
+  'C': ['20:15', '21:05'],
+  'D': ['21:10', '22:00']
+};
+
+function classifyCourseCategoryAndColor(rawLine, courseName) {
+  const combined = `${rawLine || ''} ${courseName || ''}`;
+
+  if (/體育|游泳|羽球|籃球|排球|網球|桌球|瑜珈|健身|體適能|球類|慢跑|防身術|高爾夫|\bPE\b/i.test(combined)) {
+    return { category: '體育', color: '#9e9e9e' };
+  }
+  if (/英文|英語|English|TOEIC|IELTS|英語聽講|英語口說|職場英文|商用英文/i.test(combined)) {
+    return { category: '英文', color: '#ffaf64' };
+  }
+  if (/社團|社課|系學會|熱舞|吉他社|管樂|合唱|攝影社|志工社|\bClub\b/i.test(combined)) {
+    return { category: '社團', color: '#e8b8ff' };
+  }
+  if (/通識|人文藝術|博雅|自然科學|社會科學|公民與社會|哲學|心理學|美學|藝術欣賞|核心通識/i.test(combined)) {
+    return { category: '通識', color: '#ffb6c1' };
+  }
+  if (/大學國文|國文|文學與創作|應用文/i.test(combined)) {
+    return { category: '國文', color: EXTRA_CATEGORY_COLORS['國文'] };
+  }
+  if (/社會實踐|服務學習|\bUSR\b/i.test(combined)) {
+    return { category: '社會實踐', color: EXTRA_CATEGORY_COLORS['社會實踐'] };
+  }
+  if (/系必修|專業必修|共同必修|必修/.test(combined)) {
+    return { category: '系必修', color: '#34d6fe' };
+  }
+  if (/自由選修/.test(combined)) {
+    return { category: '自由選修', color: EXTRA_CATEGORY_COLORS['自由選修'] };
+  }
+  if (/系選修|專業選修|選修/.test(combined)) {
+    return { category: '系選修', color: '#7de173' };
+  }
+  if (/微積分|經濟學|會計學|統計學|管理學|線性代數|計算機概論|程式設計|資料結構|作業系統|演算法|行銷管理|財務管理|組織行為|作業管理|資料庫|企業倫理/.test(courseName || '')) {
+    return { category: '系必修', color: '#34d6fe' };
+  }
+  return { category: '系選修', color: '#7de173' };
+}
+
+function periodRangeToTime(pStart, pEnd) {
+  const s = PERIOD_TIME_TABLE[String(pStart).toUpperCase()] || ['09:00', '10:00'];
+  const e = PERIOD_TIME_TABLE[String(pEnd || pStart).toUpperCase()] || s;
+  return { startTime: s[0], endTime: e[1] };
+}
+
+function extractDayTimeSlots(text) {
+  const slots = [];
+  const dayCharMap = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, 'M': 1, 'T': 2, 'W': 3, 'R': 4, 'F': 5 };
+
+  // 1. 偵測如 "週一 13:20-16:20" / "星期二 09:10~12:00"
+  const explicitTimeRegex = /(?:星期|週|周|\()([一二三四五])\)?[\s,，:：]*(\d{1,2}:\d{2})\s*[-~～至]\s*(\d{1,2}:\d{2})/g;
+  let m;
+  while ((m = explicitTimeRegex.exec(text)) !== null) {
+    slots.push({
+      dayOfWeek: dayCharMap[m[1]],
+      startTime: m[2].padStart(5, '0'),
+      endTime: m[3].padStart(5, '0'),
+      matched: m[0]
+    });
+  }
+  if (slots.length > 0) return slots;
+
+  // 2. 偵測節次碼如 "M5-M7" / "M5,M6,M7" / "T1-T2" / "W3,W4"
+  const codeSeqRegex = /\b([MTWRF])(1[0-3]|[1-9NABCD])(?:\s*[-~,，]\s*\1?(1[0-3]|[1-9NABCD]))+\b|\b([MTWRF])(1[0-3]|[1-9NABCD])\b/gi;
+  while ((m = codeSeqRegex.exec(text)) !== null) {
+    const token = m[0].toUpperCase();
+    const dow = dayCharMap[token[0]];
+    const parts = token.match(/(1[0-3]|[1-9NABCD])/g) || [];
+    if (dow && parts.length > 0) {
+      const { startTime, endTime } = periodRangeToTime(parts[0], parts[parts.length - 1]);
+      slots.push({ dayOfWeek: dow, startTime, endTime, matched: m[0] });
+    }
+  }
+  if (slots.length > 0) return slots;
+
+  // 3. 偵測中文星期 + 節次如 "(一)5-7" / "週四 5,6節" / "星期三 第3-4節"
+  const zhPeriodRegex = /(?:星期|週|周|\()([一二三四五])\)?[\s,，:：]*第?\s*(1[0-3]|[1-9NABCD])(?:\s*[-~,，、~至]\s*(1[0-3]|[1-9NABCD]))*\s*節?/gi;
+  while ((m = zhPeriodRegex.exec(text)) !== null) {
+    const dow = dayCharMap[m[1]];
+    const nums = m[0].replace(/^(?:星期|週|周|\()[一二三四五]\)?/, '').match(/(1[0-3]|[1-9NABCD])/gi) || [];
+    if (dow && nums.length > 0) {
+      const { startTime, endTime } = periodRangeToTime(nums[0], nums[nums.length - 1]);
+      slots.push({ dayOfWeek: dow, startTime, endTime, matched: m[0] });
+    }
+  }
+  if (slots.length > 0) return slots;
+
+  // 4. 單獨偵測 "星期X" + 獨立時間範圍 "HH:MM-HH:MM"
+  const standaloneDay = text.match(/(?:星期|週|周|\b)([一二三四五])\b|(?:^|[\s,])([1-5])(?:$|[\s,])/);
+  const standaloneTime = text.match(/(\d{1,2}:\d{2})\s*[-~～至]\s*(\d{1,2}:\d{2})/);
+  if (standaloneTime) {
+    const dow = standaloneDay ? (dayCharMap[standaloneDay[1]] || Number(standaloneDay[2]) || 1) : 1;
+    slots.push({
+      dayOfWeek: dow,
+      startTime: standaloneTime[1].padStart(5, '0'),
+      endTime: standaloneTime[2].padStart(5, '0'),
+      matched: standaloneTime[0]
+    });
+  }
+
+  return slots;
+}
+
+function parseTimetableText(rawText) {
+  const lines = String(rawText || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const parsed = [];
+
+  lines.forEach((line) => {
+    // 跳過標題行
+    if (/^(課程名稱|科目名稱|課名|Course)/i.test(line)) return;
+
+    const cols = line.includes('\t')
+      ? line.split('\t').map((s) => s.trim())
+      : (line.includes(',') || line.includes('，')
+          ? line.split(/[,，]/).map((s) => s.trim())
+          : null);
+
+    let courseName = '';
+    let location = '';
+    let credits = null;
+    let slots = extractDayTimeSlots(line);
+
+    if (cols && cols.length >= 2) {
+      courseName = cols[0].replace(/^["']|["']$/g, '').trim();
+      for (let i = 1; i < cols.length; i++) {
+        const cell = cols[i];
+        if (!cell) continue;
+        if (/^(\d+(?:\.\d+)?)\s*學分?$/.test(cell)) {
+          credits = parseFloat(cell);
+        } else if (credits === null && /^[0-6](?:\.[05])?$/.test(cell) && i >= 3) {
+          credits = parseFloat(cell);
+        } else if (/^[A-Za-z]{1,4}-?\d{2,4}(?:-\d+)?$|[館樓室場中心]/.test(cell) && !/\d{1,2}:\d{2}/.test(cell)) {
+          location = cell;
+        }
+      }
+      // 若前段找不到時段，檢查單欄數字星期 + 獨立時間欄
+      if (slots.length === 0) {
+        const dayCol = cols.find((c) => /^(?:星期|週|周)?[一二三四五]$|^[1-5]$/.test(c));
+        const timeCol = cols.find((c) => /\d{1,2}:\d{2}\s*[-~～至]\s*\d{1,2}:\d{2}/.test(c));
+        const dayMap = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5 };
+        if (dayCol && timeCol) {
+          const tm = timeCol.match(/(\d{1,2}:\d{2})\s*[-~～至]\s*(\d{1,2}:\d{2})/);
+          const dChar = dayCol.replace(/星期|週|周/g, '');
+          slots = [{
+            dayOfWeek: dayMap[dChar] || Number(dChar) || 1,
+            startTime: tm[1].padStart(5, '0'),
+            endTime: tm[2].padStart(5, '0')
+          }];
+        }
+      }
+    } else {
+      // 自由文字行解析
+      let working = line;
+      const crMatch = working.match(/(\d+(?:\.\d+)?)\s*學分/);
+      if (crMatch) {
+        credits = parseFloat(crMatch[1]);
+        working = working.replace(crMatch[0], ' ');
+      }
+      const locMatch = working.match(/\b[A-Za-z]{1,3}\d?-\d{3}(?:-\d+)?\b|[\u4e00-\u9fa5]{1,6}(?:體育館|活動中心|教學大樓|綜合大樓|操場|教室)/);
+      if (locMatch) {
+        location = locMatch[0];
+        working = working.replace(locMatch[0], ' ');
+      }
+      slots.forEach((s) => {
+        if (s.matched) working = working.replace(s.matched, ' ');
+      });
+      working = working.replace(/系必修|系選修|專業必修|專業選修|核心通識|通識|英文|體育|社團|必修|選修/g, ' ');
+      courseName = working.replace(/\s+/g, ' ').trim();
+    }
+
+    if (!courseName) return;
+    if (slots.length === 0) {
+      slots = [{ dayOfWeek: 1, startTime: '09:00', endTime: '10:50' }];
+    }
+
+    const { category, color } = classifyCourseCategoryAndColor(line, courseName);
+    const defaultCr = credits !== null ? credits : (category === '體育' || category === '社團' ? 0 : 2);
+
+    slots.forEach((slot, idx) => {
+      parsed.push({
+        checked: true,
+        name: courseName,
+        dayOfWeek: slot.dayOfWeek,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        location: location,
+        credits: idx === 0 ? defaultCr : 0, // 同一門課多時段僅首時段計入學分避免重複
+        category,
+        color
+      });
+    });
+  });
+
+  return parsed;
+}
+
+function renderImportPreviewTable() {
+  if (!importPreviewSection || !importPreviewTbody) return;
+  if (pendingImportedCourses.length === 0) {
+    importPreviewSection.style.display = 'block';
+    if (importPreviewSummary) importPreviewSummary.textContent = '⚠️ 未解析到有效課程，請檢查格式或點擊「載入範例文字」參考。';
+    importPreviewTbody.innerHTML = '';
+    return;
+  }
+
+  importPreviewSection.style.display = 'block';
+  if (importPreviewSummary) {
+    importPreviewSummary.textContent = `已解析 ${pendingImportedCourses.length} 筆時段，請確認自動配對的種類與顏色：`;
+  }
+
+  importPreviewTbody.innerHTML = '';
+  const dayOpts = [
+    { v: 1, t: '週一' }, { v: 2, t: '週二' }, { v: 3, t: '週三' }, { v: 4, t: '週四' }, { v: 5, t: '週五' }
+  ];
+  const catOpts = ['系必修', '通識', '系選修', '英文', '體育', '社團', '國文', '社會實踐', '自由選修', '其他'];
+
+  pendingImportedCourses.forEach((item, idx) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="checkbox" class="imp-check" data-idx="${idx}" ${item.checked ? 'checked' : ''}></td>
+      <td><input type="text" class="imp-name" data-idx="${idx}" value="${escapeHtml(item.name)}" style="width: 120px;"></td>
+      <td>
+        <select class="imp-dow" data-idx="${idx}">
+          ${dayOpts.map((d) => `<option value="${d.v}" ${Number(item.dayOfWeek) === d.v ? 'selected' : ''}>${d.t}</option>`).join('')}
+        </select>
+      </td>
+      <td style="white-space: nowrap;">
+        <input type="text" class="imp-start" data-idx="${idx}" value="${escapeHtml(item.startTime)}" style="width: 52px; text-align: center;">
+        <span>-</span>
+        <input type="text" class="imp-end" data-idx="${idx}" value="${escapeHtml(item.endTime)}" style="width: 52px; text-align: center;">
+      </td>
+      <td><input type="text" class="imp-loc" data-idx="${idx}" value="${escapeHtml(item.location)}" style="width: 72px;"></td>
+      <td><input type="number" class="imp-cr" data-idx="${idx}" min="0" max="20" step="0.5" value="${item.credits}" style="width: 48px;"></td>
+      <td>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span class="course-color-swatch imp-swatch-${idx}" style="background-color: ${item.color};"></span>
+          <select class="imp-cat" data-idx="${idx}">
+            ${catOpts.map((c) => `<option value="${c}" ${item.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+          </select>
+        </div>
+      </td>
+    `;
+    importPreviewTbody.appendChild(tr);
+  });
+
+  importPreviewTbody.querySelectorAll('.imp-check').forEach((el) => {
+    el.addEventListener('change', () => { pendingImportedCourses[Number(el.dataset.idx)].checked = el.checked; });
+  });
+  importPreviewTbody.querySelectorAll('.imp-name').forEach((el) => {
+    el.addEventListener('change', () => { pendingImportedCourses[Number(el.dataset.idx)].name = el.value.trim(); });
+  });
+  importPreviewTbody.querySelectorAll('.imp-dow').forEach((el) => {
+    el.addEventListener('change', () => { pendingImportedCourses[Number(el.dataset.idx)].dayOfWeek = Number(el.value); });
+  });
+  importPreviewTbody.querySelectorAll('.imp-start').forEach((el) => {
+    el.addEventListener('change', () => { pendingImportedCourses[Number(el.dataset.idx)].startTime = el.value.trim(); });
+  });
+  importPreviewTbody.querySelectorAll('.imp-end').forEach((el) => {
+    el.addEventListener('change', () => { pendingImportedCourses[Number(el.dataset.idx)].endTime = el.value.trim(); });
+  });
+  importPreviewTbody.querySelectorAll('.imp-loc').forEach((el) => {
+    el.addEventListener('change', () => { pendingImportedCourses[Number(el.dataset.idx)].location = el.value.trim(); });
+  });
+  importPreviewTbody.querySelectorAll('.imp-cr').forEach((el) => {
+    el.addEventListener('change', () => { pendingImportedCourses[Number(el.dataset.idx)].credits = Math.max(0, Number(el.value) || 0); });
+  });
+  importPreviewTbody.querySelectorAll('.imp-cat').forEach((el) => {
+    el.addEventListener('change', () => {
+      const idx = Number(el.dataset.idx);
+      const newCat = el.value;
+      const newColor = getDefaultColorForCategory(newCat);
+      pendingImportedCourses[idx].category = newCat;
+      pendingImportedCourses[idx].color = newColor;
+      const swatch = importPreviewTbody.querySelector(`.imp-swatch-${idx}`);
+      if (swatch) swatch.style.backgroundColor = newColor;
+    });
+  });
+}
+
+if (openImportTimetableBtn) {
+  openImportTimetableBtn.addEventListener('click', () => {
+    pendingImportedCourses = [];
+    if (importPreviewSection) importPreviewSection.style.display = 'none';
+    if (importTimetableModal) importTimetableModal.style.display = 'flex';
+  });
+}
+if (closeImportTimetableModalBtn) {
+  closeImportTimetableModalBtn.addEventListener('click', () => {
+    if (importTimetableModal) importTimetableModal.style.display = 'none';
+  });
+}
+if (btnLoadImportSample) {
+  btnLoadImportSample.addEventListener('click', () => {
+    if (!importTimetableTextarea) return;
+    importTimetableTextarea.value = [
+      '經濟學 (上), 週一, 13:20-16:20, IB-409-1, 3, 系必修',
+      '資料庫管理, 週二, M3-M4, TR-312, 3, 系選修',
+      '大一英文, 週三, 10:20-12:10, T4-201, 2, 英文',
+      '電影藝術與生活, 週四, 5-6節, IB-201, 2, 通識',
+      '羽球初級, 週五, 15:30-17:20, 體育館, 0, 體育',
+      '吉他社社課, 週三, 18:25-20:10, 活動中心, 0, 社團'
+    ].join('\n');
+  });
+}
+if (btnDownloadImportCsv) {
+  btnDownloadImportCsv.addEventListener('click', () => {
+    const csvRows = [
+      '課程名稱,星期,時間,地點,學分,種類',
+      '經濟學 (上),週一,13:20-16:20,IB-409-1,3,系必修',
+      '資料庫管理,週二,09:10-12:00,TR-312,3,系選修',
+      '大一英文,週三,10:20-12:10,T4-201,2,英文',
+      '生活美學,週四,13:20-15:10,IB-201,2,通識',
+      '羽球初級,週五,15:30-17:20,體育館,0,體育',
+      '吉他社社課,週三,18:25-20:10,活動中心,0,社團'
+    ];
+    const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '課表匯入範本.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+}
+if (importTimetableFile) {
+  importTimetableFile.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (importTimetableTextarea) importTimetableTextarea.value = String(reader.result || '');
+      pendingImportedCourses = parseTimetableText(importTimetableTextarea?.value || '');
+      renderImportPreviewTable();
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  });
+}
+if (btnParseTimetable) {
+  btnParseTimetable.addEventListener('click', () => {
+    const text = importTimetableTextarea ? importTimetableTextarea.value : '';
+    pendingImportedCourses = parseTimetableText(text);
+    renderImportPreviewTable();
+  });
+}
+if (btnConfirmImportTimetable) {
+  btnConfirmImportTimetable.addEventListener('click', () => {
+    const curSem = getCurrentSemester();
+    if (!curSem) return;
+    const selectedItems = pendingImportedCourses.filter((item) => item.checked && item.name);
+    if (selectedItems.length === 0) {
+      alert('請至少勾選一門有效課程進行匯入！');
+      return;
+    }
+
+    if (importClearExistingCheckbox && importClearExistingCheckbox.checked) {
+      curSem.courses = [];
+    } else if (!curSem.courses) {
+      curSem.courses = [];
+    }
+
+    const baseTs = Date.now();
+    selectedItems.forEach((item, idx) => {
+      curSem.courses.push({
+        id: `course_${baseTs}_${idx}`,
+        name: item.name,
+        location: item.location || '',
+        dayOfWeek: Number(item.dayOfWeek) || 1,
+        startTime: item.startTime || '09:00',
+        endTime: item.endTime || '10:50',
+        color: item.color || getDefaultColorForCategory(item.category),
+        credits: Number(item.credits) || 0,
+        grade: '',
+        category: item.category || '系必修'
+      });
+    });
+
+    curSem.courses.sort((a, b) => (a.startTime || '00:00').localeCompare(b.startTime || '00:00'));
+    saveAllDataToFirebase();
+    if (importTimetableModal) importTimetableModal.style.display = 'none';
+    renderCourseView();
+    alert(`已成功匯入 ${selectedItems.length} 筆課程時段至「${curSem.name}」！`);
+  });
 }

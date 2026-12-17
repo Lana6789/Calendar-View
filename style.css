@@ -3087,3 +3087,541 @@ body {
 input[type="checkbox"][title]:hover {
   cursor: pointer;
 }
+
+/* =========================================================
+   Course Presets, Credits/Grades, Graduation GPA & Timetable Import
+   ========================================================= */
+.btn-gpa-top {
+  background-color: #f0f6ff !important;
+  color: #1a73e8 !important;
+  border-color: #c2dbff !important;
+  font-weight: 600;
+}
+
+.btn-gpa-top:hover {
+  background-color: #e0edff !important;
+}
+
+.course-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.course-meta-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.course-color-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+.course-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 16px;
+  border: 1.5px solid #dadce0;
+  background-color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #202124;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.course-color-chip:hover {
+  transform: translateY(-1px);
+  border-color: #5f6368;
+}
+
+.course-color-chip.selected {
+  border-color: #1a73e8;
+  box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.2);
+  font-weight: 700;
+}
+
+.course-color-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  flex-shrink: 0;
+}
+
+.course-custom-color-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 12px;
+  background-color: #ffffff;
+  border: 1px solid #d2e3fc;
+  border-radius: 8px;
+  width: 100%;
+  box-shadow: 0 2px 6px rgba(26, 115, 232, 0.08);
+  animation: fadeIn 0.16s ease-out;
+}
+
+.course-custom-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.course-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.course-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.78);
+  color: #3c4043;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.course-meta-pill.grade-pill {
+  background-color: #e8f0fe;
+  color: #1a73e8;
+  border-color: #d2e3fc;
+}
+
+/* Graduation & GPA Modal (參考截圖設計) */
+.gpa-modal-content {
+  max-width: 720px;
+  width: 95%;
+}
+
+.gpa-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.gpa-settings-panel {
+  background-color: #f8f9fa;
+  border: 1px solid #dadce0;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gpa-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 12px;
+}
+
+.gpa-setting-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.84rem;
+  background: #ffffff;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #e0e0e0;
+}
+
+.gpa-setting-item input,
+.gpa-setting-item select {
+  width: 68px;
+  padding: 4px 6px;
+  border: 1px solid #dadce0;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.gpa-summary-card {
+  background-color: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.gpa-ring-wrap {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  flex-shrink: 0;
+}
+
+.gpa-ring-svg {
+  width: 118px;
+  height: 118px;
+  transform: rotate(-90deg);
+}
+
+.gpa-ring-track {
+  fill: none;
+  stroke: #eceff1;
+  stroke-width: 10;
+}
+
+.gpa-ring-progress {
+  fill: none;
+  stroke: #1a73e8;
+  stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s ease;
+}
+
+.gpa-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.gpa-ring-earned {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: #202124;
+  line-height: 1.1;
+}
+
+.gpa-ring-total {
+  font-size: 0.8rem;
+  color: #70757a;
+  margin-top: 2px;
+}
+
+.gpa-summary-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gpa-progress-headline {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f1f3f4;
+  font-size: 0.95rem;
+  color: #3c4043;
+}
+
+.gpa-progress-pct {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #1a73e8;
+}
+
+.gpa-progress-gap {
+  font-size: 0.86rem;
+  color: #70757a;
+}
+
+.gpa-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gpa-metric-label {
+  font-size: 0.82rem;
+  color: #5f6368;
+  margin-bottom: 4px;
+}
+
+.gpa-metric-val {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.gpa-metric-num {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: #1a73e8;
+  line-height: 1;
+}
+
+.gpa-metric-scale {
+  font-size: 0.85rem;
+  color: #70757a;
+}
+
+.gpa-section-card {
+  background-color: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gpa-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gpa-section-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #202124;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gpa-domain-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gpa-domain-row {
+  display: grid;
+  grid-template-columns: 82px 1fr 78px;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.88rem;
+}
+
+.gpa-domain-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #3c4043;
+}
+
+.gpa-domain-bar-track {
+  height: 8px;
+  background-color: #eceff1;
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.gpa-domain-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.35s ease;
+}
+
+.gpa-domain-val {
+  text-align: right;
+  font-size: 0.84rem;
+  color: #5f6368;
+  font-variant-numeric: tabular-nums;
+}
+
+.gpa-set-target-btn {
+  background: none;
+  border: none;
+  color: #1a73e8;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.gpa-set-target-btn:hover {
+  text-decoration: underline;
+}
+
+.gpa-scope-pills {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.gpa-scope-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  border: 1px solid #dadce0;
+  background: #ffffff;
+  font-size: 0.8rem;
+  color: #5f6368;
+  cursor: pointer;
+}
+
+.gpa-scope-btn.active {
+  background-color: #e8f0fe;
+  border-color: #1a73e8;
+  color: #1a73e8;
+  font-weight: 600;
+}
+
+.gpa-chart-placeholder {
+  text-align: center;
+  color: #8c9196;
+  font-size: 0.88rem;
+  padding: 28px 12px;
+}
+
+.gpa-dist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gpa-dist-row {
+  display: grid;
+  grid-template-columns: 42px 1fr 38px;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+}
+
+.gpa-dist-bar-track {
+  height: 10px;
+  background-color: #f1f3f4;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.gpa-dist-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4285f4, #34d6fe);
+  border-radius: 6px;
+}
+
+.gpa-grade-table-wrap {
+  overflow-x: auto;
+}
+
+.gpa-grade-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.gpa-grade-table th,
+.gpa-grade-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid #f1f3f4;
+  text-align: left;
+}
+
+.gpa-grade-table th {
+  color: #5f6368;
+  font-weight: 600;
+  font-size: 0.78rem;
+}
+
+.gpa-grade-table select,
+.gpa-grade-table input[type="number"] {
+  padding: 4px 6px;
+  border: 1px solid #dadce0;
+  border-radius: 4px;
+  font-size: 0.82rem;
+}
+
+/* Import Timetable Modal */
+.import-modal-content {
+  max-width: 760px;
+  width: 95%;
+}
+
+.import-help-box {
+  background-color: #f8f9fa;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.import-preview-table-wrap {
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+}
+
+.import-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  min-width: 620px;
+}
+
+.import-preview-table th,
+.import-preview-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #f1f3f4;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.import-preview-table th {
+  background-color: #f8f9fa;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  color: #3c4043;
+}
+
+.import-preview-table input[type="text"],
+.import-preview-table input[type="number"],
+.import-preview-table select {
+  padding: 4px 6px;
+  border: 1px solid #dadce0;
+  border-radius: 4px;
+  font-size: 0.8rem;
+}
+
+.import-color-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 12px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+@media (max-width: 768px) {
+  .gpa-summary-card {
+    flex-direction: column;
+    text-align: center;
+    gap: 14px;
+  }
+
+  .gpa-progress-headline {
+    justify-content: center;
+  }
+
+  .gpa-domain-row {
+    grid-template-columns: 74px 1fr 70px;
+    gap: 8px;
+  }
+}
